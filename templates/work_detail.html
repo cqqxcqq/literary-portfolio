@@ -1,0 +1,598 @@
+{% extends "base.html" %}
+{% block title %}{{ work.title }}{% endblock %}
+
+{% block content %}
+<div class="page-header" data-work-id="{{ work.id }}">
+    <div class="page-header-left">
+        <a href="{{ url_for('library') }}" class="back-link">← 返回作品库</a>
+    </div>
+</div>
+
+<div class="work-container">
+    <!-- Main Content Area -->
+    <div class="work-content-wrapper">
+        <h1 class="work-title">{{ work.title }}</h1>
+
+        <div class="work-meta-row">
+            <div class="meta-info">
+                <span class="work-type-badge"
+                    style="writing-mode: horizontal-tb; height: auto; padding: 4px 12px; font-size: 0.85rem; border-radius: 4px;">{{
+                    work.type or '其他' }}</span>
+                {% for cat in work.categories %}
+                <span class="meta-tag">#{{ cat }}</span>
+                {% endfor %}
+                <span class="meta-sep">·</span>
+                <span>{{ work.writing_date | format_date_cn }}</span>
+                <span class="meta-sep">·</span>
+                <span>{{ work.char_count }} 字</span>
+            </div>
+
+            <div class="meta-actions">
+                <button class="icon-btn" id="edit-toggle" title="编辑" onclick="document.getElementById('edit-form-wrapper').classList.toggle('hidden')">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                    </svg>
+                </button>
+
+                <form action="{{ url_for('toggle_star', work_id=work.id) }}" method="POST" style="display:inline;">
+                    <button type="submit" class="icon-btn {{ 'active' if work.is_favorite else '' }}"
+                        title="{{ '取消收藏' if work.is_favorite else '收藏' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg"
+                            fill="{{ 'currentColor' if work.is_favorite else 'none' }}" viewBox="0 0 24 24"
+                            stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                        </svg>
+                    </button>
+                </form>
+
+                <a href="{{ url_for('review_room', work_id=work.id) }}" class="icon-btn" title="进入精读室"
+                    style="color: var(--pen-blue, #3a8fb7);">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path
+                            d="M15.232 5.232l3.536 3.536M9 11l3.536 3.536M20.49 3.51a2.5 2.5 0 010 3.536L6.5 21.036H3v-3.572L16.954 3.51a2.5 2.5 0 013.536 0z" />
+                    </svg>
+                </a>
+                <a href="{{ url_for('reading_mode', work_id=work.id) }}" class="icon-btn" title="阅读模式">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z" />
+                        <path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z" />
+                    </svg>
+                </a>
+                <button id="archive-btn" onclick="toggleArchive()" class="icon-btn" title="{{ '解封作品' if work.get('is_archived') else '封存作品' }}">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 8v13H3V8M1 3h22v5H1z"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Edit Panel (Hidden by default) -->
+        <div class="edit-panel" id="edit-panel">
+            <div class="edit-form-wrapper hidden" id="edit-form-wrapper">
+                <form action="{{ url_for('edit_work', work_id=work.id) }}" method="post" class="edit-form">
+                    <h3 class="edit-form-title">编辑作品信息</h3>
+
+                    <div class="form-group">
+                        <label>标题</label>
+                        <input type="text" name="title" value="{{ work.title }}" class="input-field">
+                    </div>
+
+                    <div class="form-group">
+                        <label>作品类型</label>
+                        <div class="pills-container"
+                            style="background: var(--cream-dark); padding: 12px; border-radius: 6px;">
+                            {% for t in standard_types %}
+                            <label class="pill-item">
+                                <input type="radio" name="type" value="{{ t }}" {{ 'checked' if t==work.type }}>
+                                <span>{{ t }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>辅助分类 / 标签（可多选）</label>
+                        <div class="pills-container"
+                            style="background: var(--cream-dark); padding: 12px; border-radius: 6px;">
+                            {% for tag in all_tags %}
+                            <label class="pill-item">
+                                <input type="checkbox" name="categories" value="{{ tag }}" {{ 'checked' if tag in
+                                    work.categories }}>
+                                <span>{{ tag }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>标签（逗号分隔）</label>
+                        <div class="input-group">
+                            <input type="text" name="tags" id="tags-input" value="{{ work.tags|join(', ') }}"
+                                class="input-field" placeholder="如：春天, 回忆, 故乡">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="suggestTags()"
+                                title="AI智能建议标签">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path
+                                        d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z">
+                                    </path>
+                                </svg>
+                            </button>
+                        </div>
+                        <div id="suggested-tags" class="suggested-tags" style="display:none;"></div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>写作日期</label>
+                        <input type="text" name="writing_date" value="{{ work.writing_date }}" class="input-field"
+                            placeholder="如：2024年春">
+                    </div>
+
+                    <div class="form-group">
+                        <label>备注</label>
+                        <textarea name="notes" class="input-field" rows="3"
+                            placeholder="关于这篇作品的任何备注……">{{ work.notes }}</textarea>
+                    </div>
+
+                    <details class="edit-content-toggle">
+                        <summary>编辑正文</summary>
+                        <div class="form-group">
+                            <textarea name="content" class="input-field content-editor"
+                                rows="15">{{ work.content }}</textarea>
+                        </div>
+                    </details>
+
+                    <div class="edit-actions">
+                        <button type="submit" class="btn btn-primary">保存</button>
+                        <button type="button" class="btn btn-ghost" onclick="toggleEdit()">取消</button>
+                    </div>
+                </form>
+
+                <form action="{{ url_for('delete_work', work_id=work.id) }}" method="post" class="delete-form"
+                    onsubmit="return confirm('确定要删除这篇作品吗？')">
+                    <button type="submit" class="btn btn-danger">删除此作品</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Content -->
+        <div class="work-content" id="work-content-display">
+            {{ work.content | replace('\n', '<br>') | safe }}
+        </div>
+        <hr class="divider">
+
+        <!-- AI Analysis Section -->
+        <div class="ai-section">
+            <div class="ai-header">
+                <h3>🤖 AI 深度解读 (AI Lab)</h3>
+                <div class="ai-controls">
+                    <button class="btn btn-outline" onclick="runAI('deep_theme')">深层主题</button>
+                    <button class="btn btn-outline" onclick="runAI('difficulty')">难度评估</button>
+                    <button class="btn btn-outline" onclick="runAI('tags')">智能标签</button>
+                    <div class="dropdown">
+                        <button class="btn btn-outline" onclick="toggleSimDropdown(event)">读者模拟 ▼</button>
+                        <div id="sim-dropdown" class="dropdown-content">
+                            <a href="javascript:void(0)" onclick="runAI('reader_sim', 'general'); document.getElementById('sim-dropdown').classList.remove('show');">普通读者</a>
+                            <a href="javascript:void(0)" onclick="runAI('reader_sim', 'critical'); document.getElementById('sim-dropdown').classList.remove('show');">严苛评论家</a>
+                            <a href="javascript:void(0)" onclick="runAI('reader_sim', 'emotional'); document.getElementById('sim-dropdown').classList.remove('show');">感性读者</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="ai-loading" class="ai-loading">
+                <div class="spinner"></div> 正在思考中...
+            </div>
+
+            <div id="ai-result-container" class="ai-result-container">
+                <div id="ai-result-content"></div>
+            </div>
+        </div>
+
+        <hr class="divider">
+
+        {% if related_works %}
+        <div class="related-section">
+            <h3>相关作品</h3>
+            <div class="related-grid">
+                {% for related in related_works %}
+                <a href="{{ url_for('work_detail', work_id=related.id) }}" class="related-card">
+                    <span class="related-title">{{ related.title }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const workId = "{{ work.id }}";
+
+    function toggleEdit() {
+        const wrapper = document.getElementById('edit-form-wrapper');
+        if (!wrapper) return;
+        wrapper.classList.toggle('hidden');
+    }
+
+    (function() {
+        var btn = document.getElementById('edit-toggle');
+        if (btn) btn.onclick = toggleEdit;
+    })();
+
+    // ─── Archive Toggle ───────────────────────────────
+    async function toggleArchive() {
+        const isArchived = "{{ work.get('is_archived', False) }}" === "True";
+        const url = isArchived
+            ? `/work/${workId}/unarchive`
+            : `/work/${workId}/archive`;
+        if (!isArchived && !confirm('确定封存此作品？封存后将在统计和分析中隐藏。')) return;
+        if (isArchived && !confirm('确定解封此作品？')) return;
+        try {
+            await fetch(url, { method: 'POST' });
+            window.location.reload();
+        } catch (err) { alert('操作失败'); }
+    }
+
+    // ─── 智能标签建议 ───────────────────────────────────────
+    async function suggestTags() {
+        const btn = event.target.closest('button');
+        if (!btn) {
+            console.error('Cannot find button');
+            return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = '⏳ 分析中...';
+
+        try {
+            console.log('Fetching tags for workId:', workId);
+            const response = await fetch(`/api/analysis/suggest-tags/${workId}`, {
+                method: 'POST'
+            });
+
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
+            const data = await response.json();
+            console.log('Response:', data);
+
+            if (data.success) {
+                const suggested = data.suggested_tags;
+                const container = document.getElementById('suggested-tags');
+
+                if (suggested.length === 0) {
+                    container.innerHTML = '<p style="color: #999; font-size: 0.9rem;">✓ 已有所有建议的标签</p>';
+                } else {
+                    let html = '<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">';
+                    suggested.forEach(tag => {
+                        html += `<button type="button" class="tag-chip" onclick="addTag('${tag}')">${tag}</button>`;
+                    });
+                    html += '</div>';
+                    container.innerHTML = html;
+                }
+                container.style.display = 'block';
+            } else {
+                alert('标签建议失败: ' + (data.error || '未知错误'));
+            }
+        } catch (e) {
+            alert('请求出错: ' + e.message);
+            console.error('Error:', e);
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"></path></svg>';
+        }
+    }
+
+    function addTag(tag) {
+        const input = document.getElementById('tags-input');
+        const currentTags = input.value
+            .split(',')
+            .map(t => t.trim())
+            .filter(t => t);
+
+        if (!currentTags.includes(tag)) {
+            currentTags.push(tag);
+            input.value = currentTags.join(', ');
+        }
+    }
+
+    // ─── AI Analysis Logic ───────────────────────────────────
+    // toggleSimDropdown function is now defined globally in base.html template
+    // runAI function is now defined globally in base.html template
+</script>
+<style>
+    /* AI Section Styles */
+    .ai-section {
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        padding: 20px;
+        margin: 20px 0;
+        border: 1px dashed #ccc;
+    }
+
+    .ai-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        padding: 16px;
+        background: linear-gradient(135deg, rgba(139, 0, 0, 0.05) 0%, rgba(139, 0, 0, 0.02) 100%);
+        border-radius: 10px;
+        border: 1px solid rgba(139, 0, 0, 0.1);
+    }
+
+    .ai-header h3 {
+        margin: 0;
+        font-size: 1.2em;
+        font-weight: 600;
+        color: #333;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .ai-controls {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .btn-outline {
+        background: white;
+        border: 1.5px solid #8b0000;
+        color: #8b0000;
+        padding: 10px 16px;
+        cursor: pointer;
+        border-radius: 6px;
+        font-size: 0.95em;
+        font-weight: 500;
+        transition: all 0.2s ease;
+        white-space: nowrap;
+    }
+
+    .btn-outline:hover {
+        background: #8b0000;
+        color: white;
+        box-shadow: 0 4px 12px rgba(139, 0, 0, 0.25);
+        transform: translateY(-1px);
+    }
+
+    .btn-outline:active {
+        transform: translateY(0);
+        box-shadow: 0 2px 6px rgba(139, 0, 0, 0.15);
+    }
+
+    .btn-outline:focus {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(139, 0, 0, 0.1);
+    }
+
+    .ai-loading {
+        font-style: italic;
+        color: #888;
+        padding: 10px;
+        text-align: center;
+        display: none;
+    }
+
+    .spinner {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border: 2px solid #ccc;
+        border-radius: 50%;
+        border-top-color: #333;
+        animation: spin 1s linear infinite;
+        margin-right: 8px;
+    }
+
+    @keyframes spin {
+        0% {
+            transform: rotate(0deg);
+        }
+
+        100% {
+            transform: rotate(360deg);
+        }
+    }
+
+    .ai-result-container {
+        background: #fff;
+        padding: 15px;
+        border-radius: 4px;
+        border: 1px solid #eee;
+        line-height: 1.6;
+        font-size: 0.95em;
+        color: #333;
+        display: none;
+        margin-top: 10px;
+    }
+
+    .ai-tag {
+        display: inline-block;
+        background: #e9ecef;
+        padding: 2px 8px;
+        border-radius: 4px;
+        margin-right: 5px;
+        margin-bottom: 5px;
+        font-size: 0.9em;
+        color: #495057;
+    }
+
+    /* Dropdown */
+    .dropdown {
+        position: relative;
+        display: inline-block;
+    }
+
+    .dropdown-content {
+        display: none;
+        position: absolute;
+        background-color: #f9f9f9;
+        min-width: 140px;
+        box-shadow: 0px 8px 16px 0px rgba(0, 0, 0, 0.2);
+        z-index: 10;
+        right: 0;
+        border-radius: 6px;
+        border: 1px solid #ddd;
+        overflow: hidden;
+    }
+
+    .dropdown-content a {
+        color: #333;
+        padding: 12px 16px;
+        text-decoration: none;
+        display: block;
+        font-size: 0.95em;
+        transition: all 0.2s ease;
+    }
+
+    .dropdown-content a:hover {
+        background-color: #8b0000;
+        color: white;
+    }
+
+    .show {
+        display: block;
+    }
+
+    /* Input Group Styles */
+    .input-group {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+
+    .input-group .input-field {
+        flex: 1;
+        margin: 0;
+    }
+
+    .input-group .btn {
+        padding: 10px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: white;
+        border: 1.5px solid #8b0000;
+        color: #8b0000;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: 500;
+        transition: all 0.2s ease;
+    }
+
+    .input-group .btn:hover {
+        background: #8b0000;
+        color: white;
+        box-shadow: 0 4px 12px rgba(139, 0, 0, 0.25);
+        transform: translateY(-1px);
+    }
+
+    .suggested-tags {
+        background: linear-gradient(135deg, rgba(139, 0, 0, 0.05) 0%, rgba(139, 0, 0, 0.02) 100%);
+        padding: 12px;
+        border-radius: 6px;
+        border: 1px solid rgba(139, 0, 0, 0.1);
+        margin-top: 10px;
+    }
+
+    .tag-chip {
+        display: inline-block;
+        background: white;
+        border: 1.5px solid #8b0000;
+        padding: 8px 14px;
+        border-radius: 16px;
+        cursor: pointer;
+        font-size: 0.9rem;
+        transition: all 0.2s;
+        margin: 6px 6px 6px 0;
+        font-weight: 500;
+        color: #8b0000;
+    }
+
+    .tag-chip:hover {
+        background: #8b0000;
+        color: white;
+        box-shadow: 0 4px 8px rgba(139, 0, 0, 0.2);
+        transform: translateY(-2px);
+    }
+
+    /* Meta Row Re-design */
+    .work-meta-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 30px;
+        padding-bottom: 20px;
+        border-bottom: 1px dashed var(--border);
+    }
+
+    .meta-info {
+        color: #888;
+        font-size: 0.9rem;
+        font-family: var(--font-sans);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .meta-tag {
+        background: #f0f0f0;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 0.85rem;
+        color: #555;
+    }
+
+    .meta-sep {
+        opacity: 0.3;
+    }
+
+    .meta-actions {
+        display: flex;
+        gap: 15px;
+    }
+
+    .icon-btn {
+        background: none;
+        border: none;
+        cursor: pointer;
+        padding: 5px;
+        color: #999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+        border-radius: 50%;
+        position: relative;
+        z-index: 100;
+    }
+
+    .icon-btn:hover {
+        color: #333;
+        background-color: rgba(0, 0, 0, 0.05);
+    }
+
+    .icon-btn.active {
+        color: #d71345;
+        /* Active star color */
+    }
+
+    .icon-btn svg {
+        width: 18px;
+        height: 18px;
+        stroke-width: 2;
+    }
+</style>
+{% endblock %}

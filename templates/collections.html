@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}作品集{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">作品集</h2>
+        <p class="page-desc">管理你的辑与收录</p>
+    </div>
+</div>
+
+
+<div class="collections-dashboard">
+    <!-- AI Tools Section -->
+    <div class="ai-tools-panel">
+        <h3>🤖 文集编排助手 (AI Lab)</h3>
+        <p class="text-muted">基于全库作品提供专业的编辑建议</p>
+
+        <div class="ai-actions">
+            <button class="btn btn-outline" onclick="runCollectionAI('sorting')">智能排序建议</button>
+            <button class="btn btn-outline" onclick="runCollectionAI('sections')">自动分辑建议</button>
+            <button class="btn btn-outline" onclick="runCollectionAI('gaps')">创作缺口分析</button>
+        </div>
+
+        <div id="ai-loading" class="ai-loading" style="display:none;">
+            <div class="spinner"></div> 正在分析文集结构...
+        </div>
+
+        <div id="ai-result-box" class="ai-result-box" style="display:none;"></div>
+    </div>
+
+    <div class="collections-list-section">
+        <div class="section-header">
+            <h3>我的文集</h3>
+            <button class="btn btn-sm btn-primary" onclick="toggleCreate()">+ 新建文集</button>
+        </div>
+
+        <div id="create-form"
+            style="display:none; margin-bottom:20px; background:#f9f9f9; padding:15px; border-radius:4px;">
+            <form action="{{ url_for('create_collection') }}" method="post">
+                <div class="form-row">
+                    <input type="text" name="name" placeholder="文集名称" class="input-field" required>
+                    <input type="text" name="description" placeholder="描述（可选）" class="input-field">
+                    <button class="btn btn-primary">确定</button>
+                </div>
+            </form>
+        </div>
+
+        {% if collections %}
+        <div class="collections-grid">
+            {% for c in collections %}
+            <div class="collection-card">
+                <div class="card-header">
+                    <h4>{{ c.name }}</h4>
+                    <span class="badge">{{ c.works_data|length }} 篇</span>
+                </div>
+                <p class="coll-desc">{{ c.description }}</p>
+                <div class="coll-meta">
+                    <span>{{ "{:,}".format(c.total_chars) }} 字</span>
+                    <span class="date">{{ c.created_date }}</span>
+                </div>
+                <div class="coll-actions">
+                    <button class="btn-text" onclick="toggleCollDetails('{{ c.id }}')">查看/管理</button>
+                    <!-- Future: Edit/Export specific collection -->
+                </div>
+
+                <div id="coll-details-{{ c.id }}" class="coll-details" style="display:none;">
+                    <ul class="coll-works-list">
+                        {% for w in c.works_data %}
+                        <li>
+                            <a href="{{ url_for('work_detail', work_id=w.id) }}">{{ w.title }}</a>
+                            <form action="{{ url_for('remove_from_collection', coll_id=c.id, work_id=w.id) }}"
+                                method="post" style="display:inline; float:right;">
+                                <button class="btn-xs btn-danger">×</button>
+                            </form>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    <div class="add-work-form">
+                        <form action="{{ url_for('add_to_collection', coll_id=c.id) }}" method="post">
+                            <select name="work_ids" multiple class="input-select" style="height:100px;">
+                                <!-- This should ideally be populated with works not in collection, simplified here -->
+                                <option disabled>按住Ctrl多选添加...</option>
+                            </select>
+                            <!-- Need logic to populate this dynamically or pass all works to template -->
+                        </form>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <p>暂无文集。你可以创建文集，或使用 AI 助手生成编排建议。</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function toggleCreate() {
+        var form = document.getElementById('create-form');
+        form.style.display = form.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function toggleCollDetails(id) {
+        var details = document.getElementById('coll-details-' + id);
+        details.style.display = details.style.display === 'none' ? 'block' : 'none';
+    }
+
+    async function runCollectionAI(type) {
+        const loading = document.getElementById('ai-loading');
+        const box = document.getElementById('ai-result-box');
+
+        loading.style.display = 'block';
+        box.style.display = 'none';
+        box.innerHTML = '';
+
+        try {
+            const res = await fetch('/api/ai/analyze_collection', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: type })
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                let html = '';
+                if (type === 'sorting') {
+                    // Parse JSON
+                    try {
+                        const resObj = JSON.parse(data.result);
+                        html = `<h4>建议排序</h4><p>${resObj.reason || ''}</p><ol>`;
+                        // We only have IDs, need titles. 
+                        // In a real app we'd map IDs to titles. 
+                        // For now, let's just show the raw result or if the API returns titles (I modified prompt to return IDs only in ai_service.py).
+                        // Actually ai_service.py prompt for sorting returns {"order": ["id..."], "reason": "..."}
+                        // Client doesn't have ID->Title map easily unless we embed it.
+                        html += `<div>（请对应 ID 查看或请求 AI 直接返回带标题的列表）</div>`;
+                        html += `<pre>${JSON.stringify(resObj.order, null, 2)}</pre>`;
+                    } catch (e) { html = data.result.replace(/\n/g, '<br>'); }
+
+                } else if (type === 'sections') {
+                    try {
+                        const resObj = JSON.parse(data.result);
+                        if (resObj.sections) {
+                            resObj.sections.forEach(sec => {
+                                html += `<div class="ai-suggestion-card">
+                                    <h5>${sec.name}</h5>
+                                    <p>${sec.description}</p>
+                                    <small>包含 ${sec.work_ids.length} 篇作品</small>
+                                </div>`;
+                            });
+                        } else {
+                            html = `<pre>${JSON.stringify(resObj, null, 2)}</pre>`;
+                        }
+                    } catch (e) { html = data.result.replace(/\n/g, '<br>'); }
+
+                } else {
+                    // Gaps (Markdown)
+                    html = data.result.replace(/\n/g, '<br>');
+                }
+
+                box.innerHTML = html;
+                box.style.display = 'block';
+            } else {
+                alert('分析失败: ' + (data.error || '未知错误'));
+            }
+        } catch (e) {
+            console.error(e);
+            alert('网络请求失败');
+        } finally {
+            loading.style.display = 'none';
+        }
+    }
+</script>
+
+<style>
+    .collections-dashboard {
+        max-width: 1200px;
+        margin: 0 auto;
+    }
+
+    .ai-tools-panel {
+        background: #fff;
+        border: 1px solid #e0e0e0;
+        border-radius: 8px;
+        padding: 25px;
+        margin-bottom: 30px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    }
+
+    .ai-actions {
+        margin: 20px 0;
+        display: flex;
+        gap: 10px;
+    }
+
+    .ai-result-box {
+        background: #f8f9fa;
+        padding: 20px;
+        border-radius: 6px;
+        border: 1px dashed #ccc;
+        margin-top: 20px;
+        max-height: 400px;
+        overflow-y: auto;
+    }
+
+    .collections-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 20px;
+    }
+
+    .collection-card {
+        background: white;
+        border: 1px solid #eee;
+        border-radius: 8px;
+        padding: 20px;
+        transition: transform 0.2s;
+    }
+
+    .collection-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+    }
+
+    .ai-suggestion-card {
+        background: white;
+        border-left: 3px solid #8b0000;
+        padding: 10px 15px;
+        margin-bottom: 10px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .spinner {
+        display: inline-block;
+        width: 15px;
+        height: 15px;
+        border: 2px solid #ccc;
+        border-top-color: #333;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        vertical-align: middle;
+        margin-right: 5px;
+    }
+
+    @keyframes spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+</style>
+{% endblock %}

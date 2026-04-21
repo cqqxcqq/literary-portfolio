@@ -1,0 +1,1268 @@
+{% extends "base.html" %}
+{% block title %}作品库{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">作品库</h2>
+        <p class="page-desc">
+            {% if current_category != 'all' %}
+            {{ current_category }} · {{ works|length }} 篇
+            {% else %}
+            共 {{ works|length }} 篇
+            {% endif %}
+        </p>
+    </div>
+    <div class="page-header-right" style="display:flex; gap:10px;">
+        <a href="{{ url_for('archive_page') }}" class="btn btn-ghost">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>
+            封存箱{% if archived_count > 0 %} ({{ archived_count }}){% endif %}
+        </a>
+        <button class="btn btn-ghost" onclick="openManageCategoriesModal()">管理分类</button>
+        <button class="btn btn-ghost" onclick="toggleBatchMode()">批量管理</button>
+        <button class="btn btn-primary" onclick="openCreateCategoryModal()">新建分类</button>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="filter-bar">
+    <div class="filter-group">
+        <a href="{{ url_for('library', sort=current_sort, filter='all') }}"
+            class="filter-chip {{ 'active' if not current_filter or (current_filter == 'all' and current_category == 'all') }}">全部</a>
+        <a href="{{ url_for('library', sort=current_sort, filter='favorites') }}"
+            class="filter-chip {{ 'active' if current_filter == 'favorites' }}">★ 收藏</a>
+        <div class="filter-divider" style="width: 1px; height: 16px; background: var(--border); margin: 0 4px;"></div>
+        {% for t in standard_types %}
+        <a href="{{ url_for('library', category=t, sort=current_sort) }}"
+            class="filter-chip {{ 'active' if current_category == t }}">{{ t }}</a>
+        {% endfor %}
+        {% if all_tags %}
+        <div class="filter-divider" style="width: 1px; height: 16px; background: var(--border); margin: 0 4px;"></div>
+        {% for tag in all_tags %}
+        <a href="{{ url_for('library', category=tag, sort=current_sort) }}"
+            class="filter-chip {{ 'active' if current_category == tag }}">{{ tag }}</a>
+        {% endfor %}
+        {% endif %}
+    </div>
+    <div class="sort-group">
+        <label class="sort-label">排序</label>
+        <select class="sort-select" onchange="window.location.href=this.value">
+            <option value="{{ url_for('library', category=current_category, sort='date_desc') }}" {{ 'selected' if
+                current_sort=='date_desc' }}>最新优先</option>
+            <option value="{{ url_for('library', category=current_category, sort='date_asc') }}" {{ 'selected' if
+                current_sort=='date_asc' }}>最早优先</option>
+            <option value="{{ url_for('library', category=current_category, sort='title') }}" {{ 'selected' if
+                current_sort=='title' }}>按标题</option>
+            <option value="{{ url_for('library', category=current_category, sort='chars_desc') }}" {{ 'selected' if
+                current_sort=='chars_desc' }}>按字数</option>
+        </select>
+    </div>
+</div>
+
+<!-- Works Grid -->
+{% if works %}
+<div class="works-grid" id="works-grid">
+    {% for work in works %}
+    <div class="work-item-wrapper" data-id="{{ work.id }}">
+        <div class="work-item-select">
+            <input type="checkbox" class="work-checkbox" value="{{ work.id }}" onchange="updateSelection()">
+        </div>
+        <div class="work-item" data-id="{{ work.id }}"
+            onclick="if(!event.target.closest('button') && !event.target.closest('a')) { location.href='{{ url_for('work_detail', work_id=work.id) }}'; }"
+            style="cursor: pointer;">
+            <div class="work-item-header">
+                <div class="work-item-type">
+                    <span class="work-item-category">{{ work.type or '其他' }}</span>
+                </div>
+                <span class="work-item-chars">{{ work.char_count }}字</span>
+            </div>
+            <h3 class="work-item-title">{{ work.title }}</h3>
+            <p class="work-item-excerpt">{{ work.excerpt }}</p>
+            <div class="work-item-tags"
+                style="margin-top: 8px; margin-bottom: 4px; display: flex; gap: 6px; flex-wrap: wrap;">
+                {% for tag in work.categories[:4] %}
+                <span class="tag-mini">#{{ tag }}</span>
+                {% endfor %}
+            </div>
+            <div class="work-item-footer">
+                <span class="work-item-date">{{ work.added_date | format_date_cn }}</span>
+                <div class="work-item-actions" style="display:flex; gap:8px; align-items:center;">
+                    {% if work.category in ['诗歌', '古诗', '散文', '短文', '小说'] %}
+                    <button class="preview-btn"
+                        onclick="openArtifactModal(event, '{{ work.id }}', '{{ work.title|e }}', '{{ work.category }}')"
+                        title="古风阅览">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                        阅览
+                    </button>
+                    {% endif %}
+                    <a href="{{ url_for('review_room', work_id=work.id) }}" class="preview-btn" title="深精读批注"
+                        style="color: var(--pen-blue, #3a8fb7); opacity: 0.8;" onclick="event.stopPropagation()">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M15.232 5.232l3.536 3.536M9 11l3.536 3.536M20.49 3.51a2.5 2.5 0 010 3.536L6.5 21.036H3v-3.572L16.954 3.51a2.5 2.5 0 013.536 0z" />
+                        </svg>
+                        批注
+                    </a>
+                    <button class="preview-btn archive-btn" onclick="archiveWork(event, '{{ work.id }}')" title="封存作品">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 8v13H3V8M1 3h22v5H1z"/>
+                        </svg>
+                        封存
+                    </button>
+                </div>
+            </div>
+            <button class="star-btn {{ 'active' if work.get('is_favorite') }}"
+                onclick="toggleStar(event, '{{ work.id }}')" title="收藏">
+                ★
+            </button>
+        </div>
+    </div>
+    <!-- Use hidden textarea for safe content storage (Outside anchor) -->
+    <textarea id="content-{{ work.id }}" style="display:none;">{{ work.content }}</textarea>
+    {% endfor %}
+</div>
+
+<!-- Archived Works Section -->
+<div id="archived-section" style="display:none;">
+    <div class="archived-header" onclick="toggleArchivedSection()">
+        <h3 style="display:flex; align-items:center; gap:8px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 8v13H3V8M1 3h22v5H1z"/>
+            </svg>
+            封存作品
+            <span id="archived-count" style="font-size:0.85rem; color:var(--meta);"></span>
+        </h3>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" id="archived-chevron">
+            <path d="M6 9l6 6 6-6"/>
+        </svg>
+    </div>
+    <div id="archived-list" class="works-grid" style="display:none;"></div>
+</div>
+
+<!-- Artifact Preview Modal -->
+<div id="artifact-modal" class="artifact-modal-overlay">
+    <button class="artifact-close" onclick="closeArtifactModal()" aria-label="关闭预览">×</button>
+    <div class="artifact-container" id="artifact-container">
+        <div class="artifact-tabs" id="artifact-tabs">
+            <!-- Tabs injected by JS based on category -->
+        </div>
+
+        <div class="artifact-stage" id="artifact-stage">
+            <!-- Content Injected Here -->
+        </div>
+    </div>
+</div>
+
+<!-- Batch Action Bar -->
+<div id="batch-bar" class="batch-action-bar">
+    <div class="batch-info">
+        <span>已选择</span> <span id="select-count">0</span> <span>篇</span>
+    </div>
+    <div class="batch-buttons">
+        <button class="btn btn-ghost" onclick="selectAll()">全选</button>
+        <button class="btn btn-ghost" onclick="deselectAll()">全不选</button>
+        <div class="batch-divider"></div>
+        <select id="batch-cat-select" class="batch-select">
+            <option value="">移动/标记...</option>
+            <optgroup label="作品类型">
+                {% for t in standard_types %}
+                <option value="{{ t }}">{{ t }}</option>
+                {% endfor %}
+            </optgroup>
+            <optgroup label="自定义分类">
+                {% for tag in all_tags %}
+                <option value="{{ tag }}">{{ tag }}</option>
+                {% endfor %}
+            </optgroup>
+        </select>
+        <button class="btn btn-primary" onclick="batchMove()">移动</button>
+        <button class="btn btn-danger" onclick="batchDelete()">删除</button>
+        <div class="batch-divider"></div>
+        <button class="btn btn-ghost" onclick="toggleBatchMode()" title="退出批量模式">退出</button>
+    </div>
+</div>
+
+<!-- Manage Categories Modal -->
+<div id="manage-cats-modal" class="modal-overlay">
+    <div class="modal-card">
+        <h3 class="modal-title">管理分类</h3>
+        <div class="modal-body" style="max-height: 400px; overflow-y: auto; margin-bottom: 20px;">
+            <div id="category-list" class="category-list-grid"
+                style="display: flex; flex-direction: column; gap: 10px;">
+                {% for cat in categories %}
+                <div class="category-item-row"
+                    style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--cream-dark); border-radius: 4px;">
+                    <span style="font-family: var(--font-serif);">{{ cat }}</span>
+                    <button class="btn-icon-danger" onclick="deleteCategory('{{ cat }}')" title="删除"
+                        style="background: none; border: none; color: var(--vermillion); cursor: pointer; padding: 4px;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="3 6 5 6 21 6"></polyline>
+                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2">
+                            </path>
+                            <line x1="10" y1="11" x2="10" y2="17"></line>
+                            <line x1="14" y1="11" x2="14" y2="17"></line>
+                        </svg>
+                    </button>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="modal-actions" style="display:flex; justify-content:center;">
+            <button type="button" class="btn btn-ghost" onclick="closeManageCategoriesModal()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<!-- Create Category Modal -->
+<div id="create-cat-modal" class="modal-overlay">
+    <div class="modal-card">
+        <h3 class="modal-title">创建新分类</h3>
+        <form id="create-cat-form" onsubmit="createCategory(event)">
+            <input type="text" id="new-cat-name" class="input-field" placeholder="分类名称" required>
+            <div class="modal-actions" style="margin-top:20px; display:flex; gap:10px; justify-content:center;">
+                <button type="submit" class="btn btn-primary">创建</button>
+                <button type="button" class="btn btn-ghost" onclick="closeCreateCategoryModal()">取消</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    let isBatchMode = false;
+
+    function toggleBatchMode() {
+        isBatchMode = !isBatchMode;
+        document.body.classList.toggle('batch-mode', isBatchMode);
+        if (!isBatchMode) deselectAll();
+    }
+
+    function updateSelection() {
+        const count = document.querySelectorAll('.work-checkbox:checked').length;
+        document.getElementById('select-count').textContent = count;
+        document.getElementById('batch-bar').classList.toggle('active', count > 0);
+    }
+
+    function selectAll() {
+        document.querySelectorAll('.work-checkbox').forEach(cb => cb.checked = true);
+        updateSelection();
+    }
+
+    function deselectAll() {
+        document.querySelectorAll('.work-checkbox').forEach(cb => cb.checked = false);
+        updateSelection();
+    }
+
+    async function batchMove() {
+        const cat = document.getElementById('batch-cat-select').value;
+        if (!cat) return alert('请选择目标分类');
+        const ids = Array.from(document.querySelectorAll('.work-checkbox:checked')).map(cb => cb.value);
+        if (!confirm(`确定将 ${ids.length} 篇作品移动到「${cat}」吗？`)) return;
+
+        try {
+            const res = await fetch('/api/works/batch-update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: ids, category: cat })
+            });
+            if (res.ok) window.location.reload();
+        } catch (err) { alert('操作失败'); }
+    }
+
+    async function batchDelete() {
+        const ids = Array.from(document.querySelectorAll('.work-checkbox:checked')).map(cb => cb.value);
+        if (!confirm(`确定要永久删除这 ${ids.length} 篇作品吗？此操作不可撤销。`)) return;
+
+        try {
+            const res = await fetch('/api/works/batch-update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: ids, action: 'delete' })
+            });
+            if (res.ok) window.location.reload();
+        } catch (err) { alert('操作失败'); }
+    }
+
+    function openCreateCategoryModal() {
+        document.getElementById('create-cat-modal').classList.add('active');
+    }
+
+    function closeCreateCategoryModal() {
+        document.getElementById('create-cat-modal').classList.remove('active');
+    }
+
+    async function createCategory(e) {
+        e.preventDefault();
+        const nameInput = document.getElementById('new-cat-name');
+        const name = nameInput.value.trim();
+        if (!name) return;
+
+        try {
+            const res = await fetch('/api/categories/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name })
+            });
+            const data = await res.json();
+            if (data.status === 'ok') {
+                closeCreateCategoryModal();
+                window.location.reload();
+            } else {
+                alert(data.message || '创建失败');
+            }
+        } catch (err) {
+            console.error('Create Category Error:', err);
+            alert('网络请求失败');
+        }
+    }
+
+    function openManageCategoriesModal() {
+        document.getElementById('manage-cats-modal').classList.add('active');
+    }
+
+    function closeManageCategoriesModal() {
+        document.getElementById('manage-cats-modal').classList.remove('active');
+    }
+
+    async function deleteCategory(name) {
+        if (!confirm(`确定要移除分类「${name}」吗？\n该分类下的作品将自动归为「未分类」。`)) return;
+
+        try {
+            const res = await fetch('/api/categories/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name })
+            });
+            if (res.ok) window.location.reload();
+            else alert('操作失败');
+        } catch (err) {
+            console.error('Delete Category Error:', err);
+            alert('网络请求失败');
+        }
+    }
+    // --- Close Modals ---
+    document.addEventListener('click', function (e) {
+        if (e.target.classList.contains('modal-overlay')) {
+            closeArtifactModal();
+            closeCreateCategoryModal();
+            closeManageCategoriesModal();
+        }
+    });
+
+    async function toggleStar(e, workId) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const btn = e.target;
+        try {
+            const res = await fetch(`/work/${workId}/toggle_star`, { method: 'POST' });
+            const data = await res.json();
+            if (data.status === 'ok') {
+                if (data.is_favorite) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            }
+        } catch (err) {
+            console.error('Failed to toggle star', err);
+        }
+    }
+
+    async function archiveWork(e, workId) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!confirm('确定封存此作品？封存后将在统计和分析中隐藏。')) return;
+        try {
+            await fetch(`/work/${workId}/archive`, { method: 'POST' });
+            const item = document.querySelector(`.work-item-wrapper[data-id="${workId}"]`);
+            if (item) item.remove();
+            if (archivedCountEl) {
+                const current = parseInt(archivedCountEl.textContent) || 0;
+                archivedCountEl.textContent = current + 1;
+            }
+        } catch (err) { alert('操作失败'); }
+    }
+
+    // ─── Archived Section ───────────────────────────────
+    let archivedExpanded = false;
+    const archivedSectionEl = document.getElementById('archived-section');
+    const archivedListEl = document.getElementById('archived-list');
+    const archivedCountEl = document.getElementById('archived-count');
+
+    async function toggleArchived() {
+        if (archivedExpanded) {
+            archivedExpanded = false;
+            archivedListEl.style.display = 'none';
+            return;
+        }
+        archivedExpanded = true;
+        if (archivedListEl.innerHTML.trim()) {
+            archivedListEl.style.display = 'grid';
+            return;
+        }
+        try {
+            const res = await fetch('/archive');
+            const html = await res.text();
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, 'text/html');
+            const archivedWorks = doc.querySelectorAll('.work-item-wrapper');
+            if (archivedWorks.length === 0) {
+                archivedListEl.innerHTML = '<p style="color:var(--meta);padding:20px;text-align:center;">暂无封存作品</p>';
+            } else {
+                archivedWorks.forEach(item => archivedListEl.appendChild(item));
+            }
+            archivedListEl.style.display = 'grid';
+        } catch (err) {
+            console.error('Failed to load archived works', err);
+        }
+    }
+
+    function toggleArchivedSection() {
+        archivedListEl.style.display = archivedListEl.style.display === 'none' ? 'grid' : 'none';
+    }
+
+    async function unarchiveWork(e, workId) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!confirm('确定解封此作品？')) return;
+        try {
+            await fetch(`/work/${workId}/unarchive`, { method: 'POST' });
+            const item = document.querySelector(`.work-item-wrapper[data-id="${workId}"]`);
+            if (item) item.remove();
+            window.location.reload();
+        } catch (err) { alert('操作失败'); }
+    }
+
+    // Add unarchive buttons to archived items after load
+    const observer = new MutationObserver(() => {
+        document.querySelectorAll('#archived-list .archive-btn').forEach(btn => {
+            if (!btn.dataset.unarchive) {
+                btn.dataset.unarchive = 'true';
+                btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8M1 3h22v5H1zM10 12h4"/></svg>解封`;
+                btn.onclick = function(e) { unarchiveWork(e, btn.closest('.work-item-wrapper').dataset.id); };
+            }
+        });
+    });
+    if (archivedListEl) observer.observe(archivedListEl, { childList: true });
+
+    // --- Artifact Preview Logic ---
+    const stage = document.getElementById('artifact-stage');
+    const tabsContainer = document.getElementById('artifact-tabs');
+    let currentContent = '';
+    let currentTitle = '';
+    let currentCategory = '';
+
+    function openArtifactModal(e, id, title, category) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        currentTitle = title;
+        currentCategory = category;
+        const rawContent = document.getElementById('content-' + id).value;
+        currentContent = rawContent;
+
+        renderTabs();
+
+        if (category === '诗歌' || category === '古诗') {
+            setArtifactType('fan');
+        } else {
+            setArtifactType('scroll');
+        }
+
+        document.getElementById('artifact-modal').classList.add('open');
+    }
+
+    function renderTabs() {
+        let tabsHtml = '';
+        if (currentCategory === '诗歌' || currentCategory === '古诗') {
+            tabsHtml = `
+                <button class="artifact-tab" onclick="setArtifactType('fan')">折扇</button>
+                <button class="artifact-tab" onclick="setArtifactType('screen')">屏风</button>
+                <button class="artifact-tab" onclick="setArtifactType('letter')">信笺</button>
+                <button class="artifact-tab" onclick="setArtifactType('rubbing')">拓片</button>
+            `;
+        } else {
+            tabsHtml = `
+                <button class="artifact-tab" onclick="setArtifactType('scroll')">长卷</button>
+                <button class="artifact-tab" onclick="setArtifactType('letter')">简帛</button>
+            `;
+        }
+        tabsContainer.innerHTML = tabsHtml;
+    }
+
+    function closeArtifactModal() {
+        document.getElementById('artifact-modal').classList.remove('open');
+    }
+
+    // Moving modal once is fine
+    document.addEventListener('DOMContentLoaded', () => {
+        const artifactModal = document.getElementById('artifact-modal');
+        if (artifactModal) document.body.appendChild(artifactModal);
+
+        const catModal = document.getElementById('create-cat-modal');
+        if (catModal) document.body.appendChild(catModal);
+
+        const manageModal = document.getElementById('manage-cats-modal');
+        if (manageModal) document.body.appendChild(manageModal);
+    });
+
+    function setArtifactType(type) {
+        console.log(`Setting artifact type to: ${type}`);
+        document.querySelectorAll('.artifact-tab').forEach(t => {
+            const isTarget = t.getAttribute('onclick').includes(type);
+            t.classList.toggle('active', isTarget);
+        });
+
+        stage.innerHTML = '';
+
+        let container = document.createElement('div');
+        container.className = type + '-wrapper';
+
+        if (type === 'fan') {
+            container.innerHTML = `
+                <div class="fan-leaf">
+                    <div class="fan-content vertical-rl-text">
+                        <h3 class="art-title"></h3>
+                        <div class="art-body"></div>
+                    </div>
+                </div>
+                <div class="fan-handle"></div>
+                <div class="fan-tassel"></div>`;
+        } else if (type === 'screen') {
+            container.innerHTML = `
+                <div class="screen-panel">
+                    <div class="screen-inner vertical-rl-text">
+                        <h3 class="art-title"></h3>
+                        <p class="art-body"></p>
+                    </div>
+                </div>
+                <div class="screen-panel">
+                    <div class="screen-deco"></div>
+                </div>`;
+        } else if (type === 'letter' || type === 'scroll') {
+            container.className = (type === 'letter' ? 'letter-scroll' : 'prose-scroll') + '-wrapper';
+            container.innerHTML = `
+                <div class="scroll-roller left"></div>
+                <div class="scroll-body-container">
+                    <div class="scroll-content-viewport">
+                        <div class="scroll-silk-canvas">
+                            <div class="scroll-text-container vertical-rl-text">
+                                <h3 class="art-title"></h3>
+                                <div class="art-body"></div>
+                                ${type === 'letter' ? '<div class="seal">文心</div>' : ''}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="scroll-roller right"></div>`;
+        } else if (type === 'rubbing') {
+            container.innerHTML = `
+                <div class="rubbing-stone">
+                    <div class="rubbing-texture-noise"></div>
+                    <div class="rubbing-content-viewport">
+                        <div class="rubbing-text-layer vertical-rl-text">
+                            <h3 class="art-title"></h3>
+                            <div class="art-body"></div>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        // Safe injection
+        const titleEl = container.querySelector('.art-title');
+        const bodyEl = container.querySelector('.art-body');
+        if (titleEl) titleEl.textContent = currentTitle;
+        if (bodyEl) {
+            const formatted = currentContent ? currentContent.replace(/\n/g, '<br>') : '<span style="color:red">[无内容]</span>';
+            bodyEl.innerHTML = formatted;
+
+            // Adaptive styling for Poetry types
+            if (type === 'fan' || type === 'screen' || type === 'rubbing') {
+                const charLimit = type === 'fan' ? 80 : 200;
+                if (currentContent.length > charLimit) {
+                    container.classList.add('long-content');
+                }
+            }
+            console.log(`Injected ${currentContent.length} chars into .art-body (${type})`);
+        }
+
+        stage.appendChild(container);
+
+        // Auto Scroll to right (開篇) for all horizontal artifacts
+        setTimeout(() => {
+            const viewports = [
+                container.querySelector('.scroll-content-viewport'),
+                container.querySelector('.scroll-body-container'),
+                container.querySelector('.rubbing-content-viewport'),
+                container.querySelector('.fan-content'),
+                container.querySelector('.screen-inner')
+            ];
+            viewports.forEach(vp => {
+                if (vp) {
+                    // Start from right for vertical-rl reading
+                    vp.scrollLeft = 999999;
+                    if (vp.scrollLeft === 0) vp.scrollLeft = -999999;
+                }
+            });
+        }, 100);
+    }
+</script>
+
+<style>
+    /* Restore missing styles */
+    .work-item {
+        position: relative;
+    }
+
+    .star-btn {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        background: none;
+        border: none;
+        font-size: 1.2rem;
+        color: var(--border);
+        cursor: pointer;
+        transition: color 0.2s;
+        z-index: 2;
+    }
+
+    .star-btn:hover {
+        color: var(--vermillion-light);
+    }
+
+    .star-btn.active {
+        color: var(--vermillion);
+    }
+
+    .archive-btn {
+        color: var(--meta) !important;
+    }
+
+    .archive-btn:hover {
+        color: #8b0000 !important;
+        opacity: 1 !important;
+    }
+
+    .archive-toggle-btn {
+        border-color: var(--border) !important;
+        color: var(--meta) !important;
+    }
+
+    .archive-toggle-btn:hover {
+        border-color: #8b0000 !important;
+        color: #8b0000 !important;
+    }
+
+    .archived-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 0;
+        margin-top: 24px;
+        border-top: 1px dashed var(--border);
+        cursor: pointer;
+        color: var(--meta);
+        font-size: 0.9rem;
+    }
+
+    .archived-header:hover { color: var(--text-color); }
+
+    .archived-header h3 {
+        font-size: 0.95rem;
+        font-weight: 400;
+    }
+
+    /* Preview Button */
+    .preview-btn {
+        background: none;
+        border: none;
+        cursor: pointer;
+        color: var(--icon-color);
+        padding: 5px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.8rem;
+        opacity: 0.6;
+        transition: opacity 0.2s;
+    }
+
+    .preview-btn:hover {
+        opacity: 1;
+        color: var(--text-color);
+    }
+
+    .work-item-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: auto;
+    }
+
+    /* Modal */
+    .artifact-modal-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.85);
+        backdrop-filter: blur(8px);
+        z-index: 3000;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s;
+    }
+
+    .artifact-modal-overlay.open {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .artifact-container {
+        width: 100%;
+        max-width: 900px;
+        height: 80vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        /* Center content horizontally */
+        justify-content: center;
+        /* Center content vertically */
+        position: relative;
+    }
+
+    .artifact-close {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        background: rgba(0, 0, 0, 0.5);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: white;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        font-size: 1.5rem;
+        cursor: pointer;
+        z-index: 5000;
+        /* Extremely high */
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        transition: all 0.2s;
+    }
+
+    .artifact-close:hover {
+        background: var(--vermillion);
+        transform: scale(1.1);
+    }
+
+    .artifact-tabs {
+        display: flex;
+        justify-content: center;
+        gap: 20px;
+        margin-bottom: 20px;
+        z-index: 10;
+    }
+
+    .artifact-tab {
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        color: rgba(255, 255, 255, 0.7);
+        padding: 8px 20px;
+        border-radius: 20px;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+
+    .artifact-tab.active,
+    .artifact-tab:hover {
+        background: white;
+        color: black;
+    }
+
+    .artifact-stage {
+        flex: 1;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        perspective: 1000px;
+    }
+
+    /* --- Common Text Styles --- */
+    .vertical-rl-text {
+        writing-mode: vertical-rl;
+        text-orientation: upright;
+        font-family: 'Noto Serif SC', serif;
+        letter-spacing: 0.1em;
+        text-align: left;
+        /* Chinese vertical text is top-aligned */
+    }
+
+    .art-title {
+        font-size: 1.8rem;
+        font-weight: 700;
+        margin-left: 2rem;
+        color: #2b1b17;
+    }
+
+    .art-body {
+        font-size: 1.3rem;
+        color: #3e2723;
+        line-height: 2.2;
+        padding-bottom: 40px;
+        /* Safety room for bottom text */
+    }
+
+    /* --- FAN STYLE (折扇) --- */
+    .fan-wrapper {
+        position: relative;
+        width: 750px;
+        height: 450px;
+        display: flex;
+        justify-content: center;
+        align-items: flex-end;
+        perspective: 1200px;
+        filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.5));
+    }
+
+    .fan-leaf {
+        width: 750px;
+        height: 400px;
+        background: radial-gradient(circle at 50% 100%, #fefcf8 20%, #e8ddd0 100%);
+        border-radius: 400px 400px 0 0;
+        position: relative;
+        overflow: hidden;
+        clip-path: polygon(0% 100%, 0% 0%, 100% 0%, 100% 100%, 50% 100%);
+        mask-image: radial-gradient(circle at 50% 100%, transparent 60px, black 65px);
+        transform-origin: bottom center;
+        padding-top: 60px;
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+    }
+
+    .fan-leaf::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background:
+            repeating-conic-gradient(from 110deg at 50% 100%,
+                rgba(0, 0, 0, 0.05) 0deg 5deg,
+                transparent 5deg 10deg),
+            repeating-conic-gradient(from 110deg at 50% 100%,
+                rgba(255, 255, 255, 0.2) 2deg 3deg,
+                transparent 3deg 10deg);
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .fan-content {
+        position: relative;
+        z-index: 2;
+        height: 280px;
+        width: 100%;
+        overflow-y: hidden;
+        overflow-x: auto;
+        padding: 0 160px;
+        display: block;
+        /* Pure vertical-rl block flow */
+    }
+
+    .fan-content .art-title {
+        margin-left: 0;
+        margin-bottom: 2rem;
+        display: block;
+        writing-mode: vertical-rl;
+    }
+
+    .fan-content .art-body {
+        display: block;
+        color: #4e342e;
+        writing-mode: vertical-rl;
+    }
+
+    .fan-wrapper.long-content .art-body {
+        font-size: 1rem;
+        /* Smaller font for long poems on fan */
+        line-height: 1.8;
+    }
+
+    .fan-content::-webkit-scrollbar {
+        display: none;
+    }
+
+
+    .fan-handle {
+        position: absolute;
+        bottom: -5px;
+        width: 12px;
+        height: 12px;
+        background: #5d4037;
+        border-radius: 50%;
+        z-index: 10;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+    }
+
+    .fan-tassel {
+        position: absolute;
+        bottom: -60px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 2px;
+        height: 60px;
+        background: #d32f2f;
+        box-shadow: 0 0 10px rgba(211, 47, 47, 0.3);
+    }
+
+    .fan-tassel::after {
+        content: '';
+        position: absolute;
+        bottom: -30px;
+        left: -8px;
+        width: 18px;
+        height: 35px;
+        background: repeating-linear-gradient(90deg, #b71c1c, #d32f2f 2px, #b71c1c 4px);
+        border-radius: 2px;
+    }
+
+    /* --- SCREEN STYLE (屏风) --- */
+    .screen-wrapper {
+        display: flex;
+        gap: 0;
+        height: 500px;
+        perspective: 1500px;
+    }
+
+    .screen-panel {
+        width: 220px;
+        height: 100%;
+        background: #f4e9d9;
+        border: 12px solid #3e2723;
+        border-image: linear-gradient(to bottom, #5d4037, #3e2723, #21130d) 1;
+        box-shadow: 10px 10px 30px rgba(0, 0, 0, 0.6);
+        padding: 25px;
+        position: relative;
+        transform: rotateY(-15deg);
+        transform-origin: left center;
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.3s;
+    }
+
+    .screen-panel:last-child {
+        transform: rotateY(15deg);
+        transform-origin: right center;
+    }
+
+    .screen-panel:hover {
+        transform: rotateY(0deg);
+        z-index: 100;
+    }
+
+    .screen-wrapper.long-content .screen-panel {
+        width: 300px;
+        /* Expand slightly for long content */
+    }
+
+    .screen-inner {
+        flex: 1;
+        overflow-y: hidden;
+        overflow-x: auto;
+        /* Screens scroll horizontally for vertical text */
+        padding: 10px 20px 40px 20px;
+        scrollbar-width: none;
+    }
+
+    .screen-wrapper.long-content .art-body {
+        font-size: 1rem;
+        line-height: 1.8;
+    }
+
+    .screen-inner::-webkit-scrollbar {
+        display: none;
+    }
+
+    .screen-deco {
+        width: 100%;
+        height: 100%;
+        background: url('https://images.unsplash.com/photo-1629196914375-f7e48f477b6d?q=80&w=400&auto=format&fit=crop') center/cover;
+        filter: sepia(0.6) contrast(0.8) brightness(0.9);
+        opacity: 0.9;
+    }
+
+    /* --- LETTER SCROLL STYLE (信笺) --- */
+    .letter-container {
+        max-height: 80vh;
+        overflow-y: auto;
+        padding: 40px;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+    }
+
+    .letter-wrapper {
+        width: 400px;
+        min-height: 500px;
+        background: #fffcf0;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+        padding: 50px;
+        position: relative;
+        background-image:
+            linear-gradient(90deg, rgba(211, 47, 47, 0.15) 1px, transparent 1px),
+            radial-gradient(#fffcf0 0%, #f5f0e1 100%);
+        background-size: 35px 100%, 100% 100%;
+        border: 1px solid #e0d8c0;
+    }
+
+    .letter-wrapper::before,
+    .letter-wrapper::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        width: 100%;
+        height: 20px;
+        background: #e0d8c0;
+        box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.1);
+    }
+
+    .letter-wrapper::before {
+        top: 0;
+        border-radius: 10px 10px 0 0;
+    }
+
+    .letter-wrapper::after {
+        bottom: 0;
+        border-radius: 0 0 10px 10px;
+    }
+
+    .seal {
+        position: absolute;
+        bottom: 40px;
+        left: 40px;
+        width: 45px;
+        height: 45px;
+        border: 3px solid #d32f2f;
+        border-radius: 4px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        color: #d32f2f;
+        font-family: 'Noto Serif SC', serif;
+        font-weight: 900;
+        font-size: 14px;
+        line-height: 1;
+        opacity: 0.8;
+        transform: rotate(-5deg);
+        background: rgba(211, 47, 47, 0.05);
+    }
+
+    /* --- VIRTUAL RUBBING (拓片) --- */
+    .rubbing-stone {
+        width: 480px;
+        height: 650px;
+        background: #0a0a0a;
+        padding: 30px;
+        position: relative;
+        box-shadow: 0 30px 60px rgba(0, 0, 0, 0.9);
+        border: 1px solid #333;
+        overflow: hidden;
+    }
+
+    .rubbing-texture-noise {
+        position: absolute;
+        inset: 0;
+        background: url('https://www.transparenttextures.com/patterns/dark-matter.png'),
+            repeating-conic-gradient(#000 0 1%, transparent 0 2%);
+        opacity: 0.2;
+        pointer-events: none;
+    }
+
+    .rubbing-stone::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at center, transparent 0%, rgba(0, 0, 0, 0.4) 100%);
+    }
+
+    .rubbing-content-viewport {
+        position: relative;
+        z-index: 2;
+        height: 100%;
+        overflow-y: hidden;
+        overflow-x: auto;
+        padding: 40px;
+        scrollbar-width: none;
+        display: block;
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        writing-mode: vertical-rl;
+    }
+
+    .rubbing-content-viewport::-webkit-scrollbar {
+        display: none;
+    }
+
+    .rubbing-text-layer {
+        color: #f0f0f0;
+        display: block;
+        writing-mode: vertical-rl;
+        /* Standardize for vertical content */
+    }
+
+    .rubbing-text-layer .art-title {
+        color: #fff;
+        border-left: 1px solid #444;
+        padding-left: 15px;
+        margin-left: 30px;
+        margin-bottom: 2rem;
+        writing-mode: vertical-rl;
+        /* Standardize for vertical content */
+    }
+
+    .rubbing-text-layer .art-body {
+        font-size: 1.4rem;
+        color: rgba(255, 255, 255, 0.7);
+        display: block;
+        writing-mode: vertical-rl;
+        padding-bottom: 50px;
+    }
+
+    .rubbing-stone.long-content .art-body {
+        font-size: 1.1rem;
+        line-height: 1.8;
+    }
+
+    /* --- HORIZONTAL UNROLLING (长卷 & 简帛) --- */
+    .prose-scroll-wrapper,
+    .letter-scroll-wrapper {
+        width: 95vw;
+        height: 550px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        perspective: 1200px;
+    }
+
+    .scroll-roller {
+        width: 36px;
+        height: 600px;
+        /* Increased height for rollers */
+        background: linear-gradient(to right, #2b1b17, #5d4037, #2b1b17);
+        border-radius: 18px;
+        box-shadow: 0 0 25px rgba(0, 0, 0, 0.6);
+        z-index: 10;
+        position: relative;
+        flex-shrink: 0;
+    }
+
+    .scroll-roller::before,
+    .scroll-roller::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 48px;
+        height: 16px;
+        background: #3e2723;
+        border-radius: 4px;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+    }
+
+    .scroll-roller::before {
+        top: -8px;
+    }
+
+    .scroll-roller::after {
+        bottom: -8px;
+    }
+
+    .scroll-body-container {
+        flex: 1;
+        height: 540px;
+        position: relative;
+        overflow-x: auto;
+        overflow-y: hidden;
+        background: #e8ddd0;
+        box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.2);
+        scrollbar-width: thin;
+        scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+        border-top: 4px solid #5d4037;
+        border-bottom: 4px solid #5d4037;
+    }
+
+    .scroll-body-container::-webkit-scrollbar {
+        display: none;
+    }
+
+    .scroll-silk-canvas {
+        min-width: 100%;
+        height: 100%;
+        width: max-content;
+        padding: 30px 100px;
+        background-color: #fdf5e6;
+        background-image:
+            linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px),
+            url('https://www.transparenttextures.com/patterns/silk-weave.png');
+        background-size: 100% 40px, auto;
+        display: flex;
+        flex-direction: row-reverse;
+    }
+
+    /* Silk for Letter */
+    .letter-scroll-wrapper .scroll-silk-canvas {
+        background-color: #fbf2d5;
+        background-image: repeating-linear-gradient(90deg, rgba(211, 47, 47, 0.05) 0px, rgba(211, 47, 47, 0.05) 1px, transparent 1px, transparent 35px);
+    }
+
+    .scroll-text-container {
+        display: block;
+        writing-mode: vertical-rl;
+        height: 100%;
+        margin-right: 40px;
+        /* Traditional padding */
+    }
+
+    .scroll-text-container .art-title {
+        margin-left: 60px;
+        margin-bottom: 0;
+        font-size: 2.5rem;
+        line-height: 1.2;
+        color: #8b2500;
+        border-right: 2px solid #8b2500;
+        padding-right: 20px;
+    }
+
+    .scroll-text-container .art-body {
+        height: 480px;
+        /* Exactly 20 characters @ 24px */
+        padding: 0 40px;
+        font-size: 24px;
+        /* Fixed font size for precise height calculation */
+        line-height: 2.2;
+        column-width: 400px;
+        column-gap: 80px;
+        column-fill: auto;
+        word-break: break-all;
+    }
+</style>
+{% else %}
+<div class="empty-state">
+    <div class="empty-icon">空</div>
+    <p class="empty-text">尚无作品</p>
+    <p class="empty-hint">回到总览页面上传你的第一篇作品</p>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">去上传</a>
+</div>
+{% endif %}
+{% endblock %}

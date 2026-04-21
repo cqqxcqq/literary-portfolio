@@ -1,0 +1,1289 @@
+{% extends "base.html" %}
+{% block title %}精读室 — {{ work.title }}{% endblock %}
+
+{% block content %}
+<div class="review-container">
+    <!-- Header -->
+    <header class="review-header">
+        <div class="header-left">
+            <a href="{{ url_for('work_detail', work_id=work.id) }}" class="back-btn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7"/>
+                </svg>
+                返回详情
+            </a>
+            <h1 class="work-title">{{ work.title }}</h1>
+        </div>
+        <div class="header-right">
+            <div class="stats-bar">
+                <span class="stat-item" id="stat-total">0 条批注</span>
+                <span class="stat-divider">·</span>
+                <span class="stat-item">{{ work.char_count }} 字</span>
+            </div>
+            <div class="header-actions">
+                <button class="action-btn" onclick="exportAnnotations()" title="导出批注">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
+                    </svg>
+                </button>
+                <button class="action-btn" onclick="showStats()" title="批注统计">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 20V10M12 20V4M6 20v-6"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="review-workspace">
+        <!-- Reader Panel -->
+        <div class="reader-panel">
+            <div class="paper-wrapper">
+                <article class="paper" id="paper-content">
+                    {{ work.content | replace('\n', '<br>') | safe }}
+                </article>
+            </div>
+        </div>
+
+        <!-- Sidebar Panel -->
+        <aside class="sidebar-panel">
+            <!-- Pen Tools -->
+            <section class="panel-section">
+                <h3 class="section-title">批注工具</h3>
+                <div class="pen-tools">
+                    <button class="pen-btn active" data-type="invalid" onclick="selectPen('invalid')">
+                        <span class="pen-dot" style="background: #d71345;"></span>
+                        <span class="pen-label">无效写作</span>
+                        <span class="pen-desc">堆砌、投机、生硬</span>
+                    </button>
+                    <button class="pen-btn" data-type="resistance" onclick="selectPen('resistance')">
+                        <span class="pen-dot" style="background: #3a8fb7;"></span>
+                        <span class="pen-label">叙事阻力</span>
+                        <span class="pen-desc">感官、质感、硬物</span>
+                    </button>
+                    <button class="pen-btn" data-type="spark" onclick="selectPen('spark')">
+                        <span class="pen-dot" style="background: #68b88e;"></span>
+                        <span class="pen-label">神来之笔</span>
+                        <span class="pen-desc">基因、比喻、灵光</span>
+                    </button>
+                    <button class="pen-btn" data-type="mimicry" onclick="selectPen('mimicry')">
+                        <span class="pen-dot" style="background: #f8b500;"></span>
+                        <span class="pen-label">模仿痕迹</span>
+                        <span class="pen-desc">谱系、影子、声音</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Filter & Sort -->
+            <section class="panel-section">
+                <div class="filter-row">
+                    <input type="text" id="search-input" class="search-input" placeholder="搜索批注..." oninput="filterAnnotations()">
+                    <select id="sort-select" class="sort-select" onchange="sortAnnotations()">
+                        <option value="position">按位置</option>
+                        <option value="time">按时间</option>
+                        <option value="type">按类型</option>
+                    </select>
+                </div>
+                <div class="filter-chips" id="filter-chips">
+                    <button class="chip active" data-filter="all" onclick="setFilter('all')">全部</button>
+                    <button class="chip" data-filter="invalid" onclick="setFilter('invalid')">
+                        <span class="chip-dot" style="background:#d71345;"></span>无效
+                    </button>
+                    <button class="chip" data-filter="resistance" onclick="setFilter('resistance')">
+                        <span class="chip-dot" style="background:#3a8fb7;"></span>阻力
+                    </button>
+                    <button class="chip" data-filter="spark" onclick="setFilter('spark')">
+                        <span class="chip-dot" style="background:#68b88e;"></span>神笔
+                    </button>
+                    <button class="chip" data-filter="mimicry" onclick="setFilter('mimicry')">
+                        <span class="chip-dot" style="background:#f8b500;"></span>模仿
+                    </button>
+                </div>
+            </section>
+
+            <!-- Annotation List -->
+            <section class="panel-section annotation-list-section">
+                <h3 class="section-title">批注列表 <span class="count-badge" id="visible-count">0</span></h3>
+                <div id="annotation-list" class="annotation-list">
+                    <div class="empty-state">
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.3">
+                            <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
+                            <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                        </svg>
+                        <p>选中文本开始批注</p>
+                    </div>
+                </div>
+            </section>
+        </aside>
+    </div>
+</div>
+
+<!-- Floating Pen Bar -->
+<div id="pen-bar" class="floating-pen-bar" style="display: none;">
+    <button class="mini-pen" style="background:#d71345;" onclick="quickAnnotate('invalid')" title="无效写作"></button>
+    <button class="mini-pen" style="background:#3a8fb7;" onclick="quickAnnotate('resistance')" title="叙事阻力"></button>
+    <button class="mini-pen" style="background:#68b88e;" onclick="quickAnnotate('spark')" title="神来之笔"></button>
+    <button class="mini-pen" style="background:#f8b500;" onclick="quickAnnotate('mimicry')" title="模仿痕迹"></button>
+</div>
+
+<!-- Annotation Modal -->
+<div id="annotation-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 id="modal-title">添加批注</h3>
+            <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="selected-text-box">
+                <span class="quote-mark">"</span>
+                <span id="modal-selected-text"></span>
+            </div>
+            <textarea id="modal-note" class="note-textarea" placeholder="写下你的洞察..." rows="4"></textarea>
+            <div class="modal-options">
+                <div class="option-group">
+                    <label>类型：</label>
+                    <div class="type-selector" id="modal-type-selector">
+                        <button class="type-btn active" data-type="invalid" style="--btn-color:#d71345;">无效</button>
+                        <button class="type-btn" data-type="resistance" style="--btn-color:#3a8fb7;">阻力</button>
+                        <button class="type-btn" data-type="spark" style="--btn-color:#68b88e;">神笔</button>
+                        <button class="type-btn" data-type="mimicry" style="--btn-color:#f8b500;">模仿</button>
+                    </div>
+                </div>
+                <div class="option-group">
+                    <label>标签：</label>
+                    <input type="text" id="modal-tags" class="tags-input" placeholder="用逗号分隔多个标签">
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+            <button class="btn btn-primary" id="modal-submit-btn" onclick="submitAnnotation()">保存批注</button>
+        </div>
+    </div>
+</div>
+
+<!-- Stats Modal -->
+<div id="stats-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3>批注统计</h3>
+            <button class="modal-close" onclick="closeStatsModal()">&times;</button>
+        </div>
+        <div class="modal-body" id="stats-content">
+            <!-- Stats injected here -->
+        </div>
+    </div>
+</div>
+
+<!-- Injected Data -->
+<script>
+    const WORK_ID = "{{ work.id }}";
+    const RAW_CONTENT = {{ work.content | tojson | safe }};
+    const INIT_ANNOTATIONS = {{ work.annotations | tojson | safe if work.annotations else '[]' }};
+</script>
+
+<style>
+    /* ─── Layout ─────────────────────────────────── */
+    .review-container {
+        height: calc(100vh - 80px);
+        display: flex;
+        flex-direction: column;
+        max-width: 1600px;
+        margin: 0 auto;
+    }
+
+    .review-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 0;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 20px;
+    }
+
+    .header-left {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+    }
+
+    .back-btn {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--ink-lighter);
+        font-size: 0.85rem;
+        transition: color 0.2s;
+    }
+
+    .back-btn:hover {
+        color: var(--ink);
+    }
+
+    .work-title {
+        font-family: var(--font-serif);
+        font-size: 1.3rem;
+        font-weight: 600;
+        margin: 0;
+    }
+
+    .header-right {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .stats-bar {
+        font-size: 0.8rem;
+        color: var(--ink-lighter);
+    }
+
+    .stat-divider {
+        margin: 0 6px;
+    }
+
+    .header-actions {
+        display: flex;
+        gap: 8px;
+    }
+
+    .action-btn {
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 8px;
+        cursor: pointer;
+        color: var(--ink-lighter);
+        transition: all 0.2s;
+    }
+
+    .action-btn:hover {
+        border-color: var(--ink);
+        color: var(--ink);
+    }
+
+    /* ─── Workspace ──────────────────────────────── */
+    .review-workspace {
+        display: grid;
+        grid-template-columns: 1fr 360px;
+        gap: 24px;
+        flex: 1;
+        overflow: hidden;
+    }
+
+    .reader-panel {
+        overflow-y: auto;
+        background: #e8e6e1;
+        border-radius: 12px;
+        padding: 40px;
+        box-shadow: inset 0 2px 8px rgba(0,0,0,0.06);
+    }
+
+    .paper-wrapper {
+        max-width: 680px;
+        margin: 0 auto;
+    }
+
+    .paper {
+        background: #fdfdfb;
+        padding: 60px 70px;
+        box-shadow: 0 2px 20px rgba(0,0,0,0.08);
+        line-height: 2;
+        font-family: var(--font-serif);
+        font-size: 1.1rem;
+        color: #333;
+        min-height: 400px;
+    }
+
+    /* ─── Sidebar ────────────────────────────────── */
+    .sidebar-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
+
+    .panel-section {
+        background: var(--paper);
+        border: 1px solid var(--border-light);
+        border-radius: 10px;
+        padding: 16px;
+    }
+
+    .section-title {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: var(--ink-faint);
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .count-badge {
+        background: var(--ink);
+        color: var(--cream);
+        font-size: 0.65rem;
+        padding: 1px 6px;
+        border-radius: 10px;
+    }
+
+    /* ─── Pen Tools ──────────────────────────────── */
+    .pen-tools {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .pen-btn {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        background: transparent;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s;
+        text-align: left;
+    }
+
+    .pen-btn:hover {
+        background: var(--cream);
+        transform: translateX(4px);
+    }
+
+    .pen-btn.active {
+        border-color: var(--ink);
+        background: var(--cream);
+    }
+
+    .pen-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+    }
+
+    .pen-label {
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--ink);
+    }
+
+    .pen-desc {
+        font-size: 0.7rem;
+        color: var(--ink-faint);
+        margin-left: auto;
+    }
+
+    /* ─── Filters ────────────────────────────────── */
+    .filter-row {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+
+    .search-input {
+        flex: 1;
+        padding: 8px 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 0.8rem;
+        background: var(--cream);
+    }
+
+    .search-input:focus {
+        outline: none;
+        border-color: var(--ink);
+    }
+
+    .sort-select {
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 0.8rem;
+        background: var(--cream);
+        cursor: pointer;
+    }
+
+    .filter-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .chip {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        font-size: 0.7rem;
+        background: transparent;
+        cursor: pointer;
+        color: var(--ink-lighter);
+        transition: all 0.2s;
+    }
+
+    .chip:hover {
+        border-color: var(--ink);
+    }
+
+    .chip.active {
+        background: var(--ink);
+        color: var(--cream);
+        border-color: var(--ink);
+    }
+
+    .chip-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+    }
+
+    /* ─── Annotation List ────────────────────────── */
+    .annotation-list-section {
+        flex: 1;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .annotation-list {
+        flex: 1;
+        overflow-y: auto;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 30px 20px;
+        color: var(--ink-faint);
+    }
+
+    .empty-state p {
+        margin-top: 10px;
+        font-size: 0.85rem;
+    }
+
+    .anno-card {
+        background: var(--cream);
+        border: 1px solid var(--border-light);
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 8px;
+        border-left: 3px solid var(--border);
+        transition: all 0.2s;
+        cursor: pointer;
+    }
+
+    .anno-card:hover {
+        box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+
+    .anno-card.type-invalid { border-left-color: #d71345; }
+    .anno-card.type-resistance { border-left-color: #3a8fb7; }
+    .anno-card.type-spark { border-left-color: #68b88e; }
+    .anno-card.type-mimicry { border-left-color: #f8b500; }
+
+    .anno-quote {
+        font-style: italic;
+        font-size: 0.78rem;
+        color: var(--ink-light);
+        margin-bottom: 6px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .anno-note {
+        font-size: 0.85rem;
+        color: var(--ink);
+        margin-bottom: 6px;
+    }
+
+    .anno-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.7rem;
+        color: var(--ink-faint);
+    }
+
+    .anno-tags {
+        display: flex;
+        gap: 4px;
+        margin-top: 6px;
+    }
+
+    .anno-tag {
+        font-size: 0.65rem;
+        padding: 1px 6px;
+        background: var(--border-light);
+        border-radius: 3px;
+        color: var(--ink-lighter);
+    }
+
+    .anno-actions {
+        display: flex;
+        gap: 6px;
+    }
+
+    .anno-action-btn {
+        background: none;
+        border: none;
+        font-size: 0.7rem;
+        cursor: pointer;
+        color: var(--ink-faint);
+        padding: 2px 4px;
+        border-radius: 3px;
+    }
+
+    .anno-action-btn:hover {
+        background: var(--border);
+        color: var(--ink);
+    }
+
+    .anno-action-btn.delete:hover {
+        color: var(--vermillion);
+    }
+
+    /* ─── Highlights ─────────────────────────────── */
+    .highlight {
+        cursor: pointer;
+        border-radius: 2px;
+        transition: filter 0.2s;
+    }
+
+    .highlight:hover {
+        filter: brightness(0.92);
+    }
+
+    .hl-invalid {
+        background: rgba(215,19,69,0.2);
+        border-bottom: 2px solid #d71345;
+    }
+
+    .hl-resistance {
+        background: rgba(58,143,183,0.2);
+        border-bottom: 2px solid #3a8fb7;
+    }
+
+    .hl-spark {
+        background: rgba(104,184,142,0.2);
+        border-bottom: 2px solid #68b88e;
+    }
+
+    .hl-mimicry {
+        background: rgba(248,181,0,0.2);
+        border-bottom: 2px solid #f8b500;
+    }
+
+    /* ─── Floating Pen Bar ───────────────────────── */
+    .floating-pen-bar {
+        position: fixed;
+        background: var(--ink);
+        display: flex;
+        gap: 4px;
+        padding: 5px;
+        border-radius: 20px;
+        box-shadow: 0 4px 16px rgba(0,0,0,0.25);
+        z-index: 9999;
+        animation: popIn 0.15s ease-out;
+    }
+
+    .mini-pen {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: 2px solid transparent;
+        cursor: pointer;
+        transition: transform 0.1s;
+    }
+
+    .mini-pen:hover {
+        transform: scale(1.15);
+        border-color: white;
+    }
+
+    @keyframes popIn {
+        from { opacity: 0; transform: scale(0.85); }
+        to { opacity: 1; transform: scale(1); }
+    }
+
+    /* ─── Modals ─────────────────────────────────── */
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 3000;
+        backdrop-filter: blur(3px);
+    }
+
+    .modal-dialog {
+        background: var(--paper);
+        border-radius: 12px;
+        width: 90%;
+        max-width: 480px;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+        animation: modalSlide 0.2s ease-out;
+    }
+
+    @keyframes modalSlide {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px 0;
+    }
+
+    .modal-header h3 {
+        font-family: var(--font-serif);
+        font-size: 1.1rem;
+        margin: 0;
+    }
+
+    .modal-close {
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        cursor: pointer;
+        color: var(--ink-faint);
+        line-height: 1;
+    }
+
+    .modal-close:hover {
+        color: var(--ink);
+    }
+
+    .modal-body {
+        padding: 20px 24px;
+    }
+
+    .selected-text-box {
+        background: var(--cream);
+        border-left: 3px solid var(--border);
+        padding: 12px 16px;
+        border-radius: 0 6px 6px 0;
+        margin-bottom: 16px;
+        font-style: italic;
+        color: var(--ink-light);
+        font-size: 0.9rem;
+        position: relative;
+    }
+
+    .quote-mark {
+        font-size: 2rem;
+        color: var(--ink-faint);
+        opacity: 0.3;
+        position: absolute;
+        top: 2px;
+        left: 8px;
+        font-family: serif;
+    }
+
+    .note-textarea {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-family: var(--font-serif);
+        font-size: 0.9rem;
+        line-height: 1.6;
+        resize: vertical;
+        background: var(--cream);
+    }
+
+    .note-textarea:focus {
+        outline: none;
+        border-color: var(--ink);
+    }
+
+    .modal-options {
+        margin-top: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .option-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .option-group label {
+        font-size: 0.8rem;
+        color: var(--ink-lighter);
+        min-width: 36px;
+    }
+
+    .type-selector {
+        display: flex;
+        gap: 6px;
+    }
+
+    .type-btn {
+        padding: 4px 12px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        font-size: 0.75rem;
+        background: transparent;
+        cursor: pointer;
+        color: var(--ink-lighter);
+        transition: all 0.2s;
+    }
+
+    .type-btn:hover {
+        border-color: var(--btn-color);
+        color: var(--btn-color);
+    }
+
+    .type-btn.active {
+        background: var(--btn-color);
+        color: white;
+        border-color: var(--btn-color);
+    }
+
+    .tags-input {
+        flex: 1;
+        padding: 6px 10px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 0.8rem;
+        background: var(--cream);
+    }
+
+    .tags-input:focus {
+        outline: none;
+        border-color: var(--ink);
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        padding: 0 24px 20px;
+    }
+
+    /* ─── Stats Modal ────────────────────────────── */
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .stat-card {
+        background: var(--cream);
+        border-radius: 8px;
+        padding: 16px;
+        text-align: center;
+    }
+
+    .stat-number {
+        font-family: var(--font-serif);
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--ink);
+    }
+
+    .stat-label {
+        font-size: 0.75rem;
+        color: var(--ink-faint);
+        margin-top: 4px;
+    }
+
+    .stats-breakdown h4 {
+        font-size: 0.85rem;
+        color: var(--ink-light);
+        margin-bottom: 10px;
+    }
+
+    .breakdown-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 8px;
+    }
+
+    .breakdown-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+    }
+
+    .breakdown-label {
+        font-size: 0.8rem;
+        color: var(--ink);
+        flex: 1;
+    }
+
+    .breakdown-bar {
+        width: 100px;
+        height: 6px;
+        background: var(--border-light);
+        border-radius: 3px;
+        overflow: hidden;
+    }
+
+    .breakdown-fill {
+        height: 100%;
+        border-radius: 3px;
+        transition: width 0.5s;
+    }
+
+    .breakdown-count {
+        font-size: 0.75rem;
+        color: var(--ink-faint);
+        width: 30px;
+        text-align: right;
+    }
+
+    /* ─── Responsive ─────────────────────────────── */
+    @media (max-width: 900px) {
+        .review-workspace {
+            grid-template-columns: 1fr;
+        }
+
+        .sidebar-panel {
+            max-height: 50vh;
+        }
+
+        .paper {
+            padding: 30px;
+        }
+    }
+</style>
+
+<script>
+    // ─── State ────────────────────────────────────────
+    let annotations = [...INIT_ANNOTATIONS];
+    let selectedPen = 'invalid';
+    let currentFilter = 'all';
+    let currentSort = 'position';
+    let editingId = null;
+    let currentSelection = null;
+
+    const content = RAW_CONTENT.replace(/\r/g, '');
+    const paper = document.getElementById('paper-content');
+    const penBar = document.getElementById('pen-bar');
+    const modal = document.getElementById('annotation-modal');
+    const annoList = document.getElementById('annotation-list');
+
+    const PEN_COLORS = {
+        invalid: '#d71345',
+        resistance: '#3a8fb7',
+        spark: '#68b88e',
+        mimicry: '#f8b500'
+    };
+
+    const PEN_NAMES = {
+        invalid: '无效写作',
+        resistance: '叙事阻力',
+        spark: '神来之笔',
+        mimicry: '模仿痕迹'
+    };
+
+    // ─── Init ─────────────────────────────────────────
+    function init() {
+        renderHighlights();
+        renderAnnotationList();
+        updateStats();
+        document.addEventListener('mouseup', handleSelection);
+
+        // Type selector in modal
+        document.querySelectorAll('#modal-type-selector .type-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#modal-type-selector .type-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+            });
+        });
+    }
+
+    // ─── Pen Selection ────────────────────────────────
+    function selectPen(type) {
+        selectedPen = type;
+        document.querySelectorAll('.pen-btn').forEach(el => {
+            el.classList.toggle('active', el.dataset.type === type);
+        });
+    }
+
+    // ─── Render Highlights ────────────────────────────
+    function renderHighlights() {
+        if (annotations.length === 0) {
+            paper.innerHTML = escapeHtml(content).replace(/\n/g, '<br>');
+            return;
+        }
+
+        const sorted = [...annotations].sort((a, b) => a.start - b.start);
+        let html = '';
+        let lastIdx = 0;
+
+        sorted.forEach(ann => {
+            if (ann.start < lastIdx) return;
+            const before = content.substring(lastIdx, ann.start);
+            const marked = content.substring(ann.start, ann.end);
+            const cls = `highlight hl-${ann.type || 'invalid'}`;
+            html += `${escapeHtml(before).replace(/\n/g, '<br>')}<mark class="${cls}" data-id="${ann.id}" onclick="focusAnnotation('${ann.id}')">${escapeHtml(marked).replace(/\n/g, '<br>')}</mark>`;
+            lastIdx = ann.end;
+        });
+
+        html += escapeHtml(content.substring(lastIdx)).replace(/\n/g, '<br>');
+        paper.innerHTML = html;
+    }
+
+    // ─── Render Annotation List ───────────────────────
+    function renderAnnotationList() {
+        const searchEl = document.getElementById('search-input');
+        const search = searchEl ? searchEl.value.toLowerCase() : '';
+        let filtered = annotations.filter(ann => {
+            if (currentFilter !== 'all' && ann.type !== currentFilter) return false;
+            if (search) {
+                const text = (ann.text || '').toLowerCase();
+                const note = (ann.note || '').toLowerCase();
+                if (!text.includes(search) && !note.includes(search)) return false;
+            }
+            return true;
+        });
+
+        // Sort
+        if (currentSort === 'position') {
+            filtered.sort((a, b) => (a.start || 0) - (b.start || 0));
+        } else if (currentSort === 'time') {
+            filtered.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+        } else if (currentSort === 'type') {
+            filtered.sort((a, b) => (a.type || '').localeCompare(b.type || ''));
+        }
+
+        const countEl = document.getElementById('visible-count');
+        if (countEl) countEl.textContent = filtered.length;
+
+        if (filtered.length === 0) {
+            annoList.innerHTML = `<div class="empty-state"><p>${annotations.length === 0 ? '选中文本开始批注' : '无匹配批注'}</p></div>`;
+            return;
+        }
+
+        annoList.innerHTML = filtered.map(ann => {
+            const tagsHtml = (ann.tags || []).map(t => `<span class="anno-tag">${escapeHtml(t)}</span>`).join('');
+            const dateStr = (ann.created_at || '').split(' ')[0] || '';
+            return `
+                <div class="anno-card type-${ann.type || 'invalid'}" id="card-${ann.id}" onclick="scrollToHighlight('${ann.id}')">
+                    <div class="anno-quote">"${escapeHtml((ann.text || '').substring(0, 60))}${(ann.text || '').length > 60 ? '...' : ''}"</div>
+                    <div class="anno-note">${ann.note ? escapeHtml(ann.note) : '<span style="color:#aaa">无备注</span>'}</div>
+                    ${tagsHtml ? `<div class="anno-tags">${tagsHtml}</div>` : ''}
+                    <div class="anno-meta">
+                        <span>${dateStr}</span>
+                        <div class="anno-actions">
+                            <button class="anno-action-btn" onclick="event.stopPropagation(); editAnnotation('${ann.id}')" title="编辑">编辑</button>
+                            <button class="anno-action-btn delete" onclick="event.stopPropagation(); deleteAnnotation('${ann.id}')" title="删除">删除</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // ─── Update Stats ─────────────────────────────────
+    function updateStats() {
+        document.getElementById('stat-total').textContent = `${annotations.length} 条批注`;
+    }
+
+    // ─── Selection Handling ───────────────────────────
+    function getOffset(container, node, offset) {
+        let cur = 0;
+        let found = false;
+        const maxIter = 100000; // Safety limit
+        let iter = 0;
+
+        function walk(n) {
+            if (found || iter > maxIter) return;
+            iter++;
+            if (n === node) {
+                if (n.nodeType === Node.TEXT_NODE) cur += offset;
+                found = true;
+                return;
+            }
+            if (n.nodeType === Node.TEXT_NODE) {
+                cur += n.textContent.length;
+            } else if (n.nodeName === 'BR') {
+                cur += 1;
+            } else if (n.childNodes) {
+                for (let i = 0; i < n.childNodes.length; i++) {
+                    walk(n.childNodes[i]);
+                    if (found) return;
+                }
+            }
+        }
+        walk(container);
+        return found ? cur : -1;
+    }
+
+    let selectionTimeout = null;
+
+    function handleSelection() {
+        if (!modal || modal.style.display === 'flex') return;
+
+        const sel = window.getSelection();
+        if (!sel || !sel.toString || !sel.toString().trim()) {
+            if (penBar) penBar.style.display = 'none';
+            return;
+        }
+
+        if (!paper || !paper.contains(sel.anchorNode)) return;
+
+        try {
+            const range = sel.getRangeAt(0);
+            const rect = range.getBoundingClientRect();
+
+            if (penBar) {
+                penBar.style.top = `${rect.top - 40}px`;
+                penBar.style.left = `${rect.left + rect.width / 2 - 62}px`;
+                penBar.style.display = 'flex';
+            }
+
+            const start = getOffset(paper, range.startContainer, range.startOffset);
+            const end = getOffset(paper, range.endContainer, range.endOffset);
+
+            if (start >= 0 && end >= 0 && start < end) {
+                currentSelection = { start, end, text: content.substring(start, end) };
+            }
+        } catch (e) {
+            console.error('Selection error:', e);
+        }
+    }
+
+    // ─── Quick Annotate ───────────────────────────────
+    function quickAnnotate(type) {
+        if (!currentSelection) return;
+        selectedPen = type;
+        editingId = null;
+        document.getElementById('modal-title').textContent = '添加批注';
+        document.getElementById('modal-selected-text').textContent = currentSelection.text;
+        document.getElementById('modal-note').value = '';
+        document.getElementById('modal-tags').value = '';
+
+        document.querySelectorAll('#modal-type-selector .type-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.type === type);
+        });
+
+        modal.style.display = 'flex';
+        penBar.style.display = 'none';
+        document.getElementById('modal-note').focus();
+    }
+
+    // ─── Edit Annotation ──────────────────────────────
+    function editAnnotation(id) {
+        const ann = annotations.find(a => a.id === id);
+        if (!ann) return;
+
+        editingId = id;
+        document.getElementById('modal-title').textContent = '编辑批注';
+        document.getElementById('modal-selected-text').textContent = ann.text;
+        document.getElementById('modal-note').value = ann.note;
+        document.getElementById('modal-tags').value = (ann.tags || []).join(', ');
+
+        document.querySelectorAll('#modal-type-selector .type-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.type === ann.type);
+        });
+
+        modal.style.display = 'flex';
+    }
+
+    // ─── Submit Annotation ────────────────────────────
+    async function submitAnnotation() {
+        const btn = document.getElementById('modal-submit-btn');
+        btn.textContent = '保存中...';
+        btn.disabled = true;
+
+        const note = document.getElementById('modal-note').value.trim();
+        const tags = document.getElementById('modal-tags').value.trim();
+        const type = document.querySelector('#modal-type-selector .type-btn.active')?.dataset.type || 'invalid';
+
+        try {
+            let res;
+            if (editingId) {
+                // Edit existing
+                const formData = new FormData();
+                formData.append('note', note);
+                formData.append('type', type);
+                formData.append('tags', tags);
+                res = await fetch(`/work/${WORK_ID}/annotation/${editingId}/edit`, { method: 'POST', body: formData });
+            } else {
+                // Add new
+                if (!currentSelection) return;
+                const formData = new FormData();
+                formData.append('start', currentSelection.start);
+                formData.append('end', currentSelection.end);
+                formData.append('text', currentSelection.text);
+                formData.append('note', note);
+                formData.append('type', type);
+                formData.append('tags', tags);
+                res = await fetch(`/work/${WORK_ID}/annotate`, { method: 'POST', body: formData });
+            }
+
+            if (!res.ok) throw new Error('Network error');
+            const data = await res.json();
+
+            if (data.success) {
+                if (editingId) {
+                    const idx = annotations.findIndex(a => a.id === editingId);
+                    if (idx >= 0) annotations[idx] = data.annotation;
+                } else {
+                    annotations.push(data.annotation);
+                }
+                renderHighlights();
+                renderAnnotationList();
+                updateStats();
+                closeModal();
+                window.getSelection().removeAllRanges();
+            } else {
+                alert(data.error || '保存失败');
+            }
+        } catch (e) {
+            console.error(e);
+            alert('保存出错: ' + e.message);
+        } finally {
+            btn.textContent = '保存批注';
+            btn.disabled = false;
+        }
+    }
+
+    // ─── Delete Annotation ────────────────────────────
+    async function deleteAnnotation(id) {
+        if (!confirm('确定删除此批注？')) return;
+        try {
+            const res = await fetch(`/work/${WORK_ID}/annotation/${id}/delete`, { method: 'POST' });
+            if (res.ok) {
+                annotations = annotations.filter(a => a.id !== id);
+                renderHighlights();
+                renderAnnotationList();
+                updateStats();
+            }
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    // ─── Navigation ───────────────────────────────────
+    function focusAnnotation(id) {
+        const card = document.getElementById(`card-${id}`);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById(`card-${id}`)?.classList.add('highlight-pulse');
+        setTimeout(() => document.getElementById(`card-${id}`)?.classList.remove('highlight-pulse'), 1500);
+    }
+
+    function scrollToHighlight(id) {
+        const mark = document.querySelector(`mark[data-id="${id}"]`);
+        if (mark) mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    // ─── Filter & Sort ────────────────────────────────
+    function setFilter(filter) {
+        currentFilter = filter;
+        document.querySelectorAll('.filter-chips .chip').forEach(c => {
+            c.classList.toggle('active', c.dataset.filter === filter);
+        });
+        renderAnnotationList();
+    }
+
+    function filterAnnotations() {
+        renderAnnotationList();
+    }
+
+    function sortAnnotations() {
+        currentSort = document.getElementById('sort-select').value;
+        renderAnnotationList();
+    }
+
+    // ─── Export ────────────────────────────────────────
+    function exportAnnotations() {
+        window.open(`/work/${WORK_ID}/annotations/export?format=text`, '_blank');
+    }
+
+    // ─── Stats ────────────────────────────────────────
+    async function showStats() {
+        try {
+            const res = await fetch(`/work/${WORK_ID}/annotations/stats`);
+            const data = await res.json();
+            if (!data.success) return;
+
+            const total = data.total;
+            const byType = data.by_type || {};
+            const typeEntries = Object.entries(byType);
+            const maxCount = Math.max(...typeEntries.map(([, c]) => c), 1);
+
+            let html = `
+                <div class="stats-grid">
+                    <div class="stat-card"><div class="stat-number">${total}</div><div class="stat-label">总批注</div></div>
+                    <div class="stat-card"><div class="stat-number">${data.recent_7_days}</div><div class="stat-label">近7天</div></div>
+                </div>
+            `;
+
+            if (typeEntries.length > 0) {
+                html += `<div class="stats-breakdown"><h4>按类型分布</h4>`;
+                typeEntries.forEach(([type, count]) => {
+                    const color = PEN_COLORS[type] || '#888';
+                    const name = PEN_NAMES[type] || type;
+                    const pct = (count / maxCount) * 100;
+                    html += `
+                        <div class="breakdown-row">
+                            <div class="breakdown-dot" style="background:${color};"></div>
+                            <div class="breakdown-label">${name}</div>
+                            <div class="breakdown-bar"><div class="breakdown-fill" style="width:${pct}%;background:${color};"></div></div>
+                            <div class="breakdown-count">${count}</div>
+                        </div>
+                    `;
+                });
+                html += `</div>`;
+            }
+
+            document.getElementById('stats-content').innerHTML = html;
+            document.getElementById('stats-modal').style.display = 'flex';
+        } catch (e) {
+            console.error(e);
+        }
+    }
+
+    function closeStatsModal() {
+        document.getElementById('stats-modal').style.display = 'none';
+    }
+
+    // ─── Modal ────────────────────────────────────────
+    function closeModal() {
+        modal.style.display = 'none';
+        editingId = null;
+    }
+
+    // ─── Utility ──────────────────────────────────────
+    function escapeHtml(text) {
+        if (!text) return '';
+        return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    // ─── Keyboard Shortcuts ───────────────────────────
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+            closeModal();
+            closeStatsModal();
+        }
+        if (e.key === 'Enter' && e.ctrlKey && modal.style.display === 'flex') {
+            submitAnnotation();
+        }
+    });
+
+    init();
+</script>
+{% endblock %}

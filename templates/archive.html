@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}封存箱{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <a href="{{ url_for('library') }}" class="back-link" style="font-size:0.85rem; color:var(--meta);">← 返回作品库</a>
+        <h2 class="page-title">封存箱</h2>
+        <p class="page-desc">共 {{ works|length }} 篇封存作品 · {{ works|sum(attribute='char_count')|default(0) }} 字</p>
+    </div>
+</div>
+
+{% if works %}
+<div class="batch-bar" style="display:flex; justify-content:flex-end; margin-bottom:20px; gap:10px;">
+    <button class="btn btn-ghost" onclick="selectAll()">全选</button>
+    <button class="btn btn-ghost" onclick="deselectAll()">全不选</button>
+    <button class="btn btn-primary" onclick="batchUnarchive()">批量解封</button>
+    <button class="btn btn-danger" onclick="batchDelete()">批量删除</button>
+</div>
+
+<div class="works-grid" id="works-grid">
+    {% for work in works %}
+    <div class="work-item-wrapper" data-id="{{ work.id }}">
+        <div class="work-item-select">
+            <input type="checkbox" class="work-checkbox" value="{{ work.id }}" onchange="updateSelection()">
+        </div>
+        <div class="work-item archived-item" data-id="{{ work.id }}"
+            onclick="if(!event.target.closest('button') && !event.target.closest('a')) { location.href='{{ url_for('work_detail', work_id=work.id) }}'; }"
+            style="cursor: pointer; opacity: 0.7;">
+            <div class="work-item-header">
+                <div class="work-item-type">
+                    <span class="work-item-category">{{ work.type or '其他' }}</span>
+                </div>
+                <span class="work-item-chars">{{ work.char_count }}字</span>
+            </div>
+            <h3 class="work-item-title">{{ work.title }}</h3>
+            <p class="work-item-excerpt">{{ work.excerpt }}</p>
+            <div class="work-item-tags" style="margin-top:8px; margin-bottom:4px; display:flex; gap:6px; flex-wrap:wrap;">
+                {% for tag in work.categories[:4] %}
+                <span class="tag-mini">#{{ tag }}</span>
+                {% endfor %}
+            </div>
+            <div class="work-item-footer">
+                <span class="work-item-date">{{ work.added_date | format_date_cn }}</span>
+                <div style="display:flex; gap:8px; align-items:center;">
+                    <button class="unarchive-btn" onclick="unarchiveWork(event, '{{ work.id }}')">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 8v13H3V8M1 3h22v5H1z"/>
+                        </svg>
+                        解封
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<style>
+    .archived-item {
+        border-left: 3px solid var(--border) !important;
+    }
+
+    .work-item-select { display: block; }
+
+    .unarchive-btn {
+        background: none;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 4px 10px;
+        font-size: 0.78rem;
+        cursor: pointer;
+        color: var(--meta);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        transition: all 0.15s;
+    }
+
+    .unarchive-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+    }
+
+    .work-item-select {
+        display: block;
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        z-index: 2;
+    }
+</style>
+
+<script>
+    function updateSelection() {
+        const count = document.querySelectorAll('.work-checkbox:checked').length;
+    }
+
+    function selectAll() {
+        document.querySelectorAll('.work-checkbox').forEach(cb => cb.checked = true);
+    }
+
+    function deselectAll() {
+        document.querySelectorAll('.work-checkbox').forEach(cb => cb.checked = false);
+    }
+
+    async function unarchiveWork(e, workId) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!confirm('确定解封此作品？')) return;
+        try {
+            await fetch(`/work/${workId}/unarchive`, { method: 'POST' });
+            const item = document.querySelector(`.work-item-wrapper[data-id="${workId}"]`);
+            if (item) item.remove();
+        } catch (err) { alert('操作失败'); }
+    }
+
+    async function batchUnarchive() {
+        const ids = Array.from(document.querySelectorAll('.work-checkbox:checked')).map(cb => cb.value);
+        if (!ids.length) return alert('请先选择作品');
+        if (!confirm(`确定解封 ${ids.length} 篇作品？`)) return;
+        try {
+            await fetch('/api/works/batch-unarchive', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids })
+            });
+            window.location.href = '/library';
+        } catch (err) { alert('操作失败'); }
+    }
+
+    async function batchDelete() {
+        const ids = Array.from(document.querySelectorAll('.work-checkbox:checked')).map(cb => cb.value);
+        if (!ids.length) return alert('请先选择作品');
+        if (!confirm(`确定永久删除 ${ids.length} 篇作品？此操作不可撤销！`)) return;
+        try {
+            const res = await fetch('/api/works/batch-update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids, action: 'delete' })
+            });
+            if (res.ok) window.location.reload();
+        } catch (err) { alert('操作失败'); }
+    }
+</script>
+
+{% else %}
+<div class="empty-state">
+    <div class="empty-icon">封</div>
+    <p class="empty-text">封存箱为空</p>
+    <p class="empty-hint">封存的作品将在此显示</p>
+    <a href="{{ url_for('library') }}" class="btn btn-primary">返回作品库</a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block title %}搜索{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">搜索</h2>
+    </div>
+</div>
+
+<form action="{{ url_for('search') }}" method="get" class="search-form">
+    <div class="search-bar">
+        <input type="text" name="q" value="{{ query }}" placeholder="搜索作品标题、内容或标签..." class="search-input" autofocus>
+        <button type="submit" class="btn btn-primary">搜索</button>
+    </div>
+</form>
+
+{% if query %}
+<div class="search-header">
+    <h3>「{{ query }}」的搜索结果 <span class="result-count">({{ results|length }})</span></h3>
+</div>
+
+{% if insights %}
+<!-- Search Insights Dashboard -->
+<div class="search-insights fade-in">
+    <div class="insight-card type-card">
+        <div class="insight-header">
+            <h4><span class="icon">📚</span> 作品类型分布</h4>
+        </div>
+        {% for t, cnt in insights.type_counts.items() %}
+        <div class="type-row"><span>{{ t }}</span><span>{{ cnt }}</span></div>
+        {% endfor %}
+    </div>
+
+    <div class="insight-card length-card">
+        <div class="insight-header">
+            <h4><span class="icon">🧮</span> 长度统计</h4>
+        </div>
+        <div>平均 {{ insights.avg_chars }} 字</div>
+        <div>最短 {{ insights.min_chars }} 字 / 最长 {{ insights.max_chars }} 字</div>
+        <div class="length-breakdown">
+            <div><span>短 (&lt;500):</span> {{ insights.length_breakdown.short }}</div>
+            <div><span>中 (&lt;2000):</span> {{ insights.length_breakdown.medium }}</div>
+            <div><span>长 (≥2000):</span> {{ insights.length_breakdown.long }}</div>
+        </div>
+    </div>
+
+    <div class="insight-card keyword-card">
+        <div class="insight-header">
+            <h4><span class="icon">🔑</span> 关键词云</h4>
+        </div>
+        <div class="keywords">
+            {% for kw in insights.keywords %}
+            <span class="kw">{{ kw.text }} ({{ kw.count }})</span>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="insight-card match-card">
+        <div class="insight-header">
+            <h4><span class="icon">📎</span> 出现作品</h4>
+        </div>
+        <ul class="match-list">
+            {% for m in insights.matches %}
+            <li>
+                <a class="match-title" href="{{ url_for('work_detail', work_id=m.id) }}">{{ m.title }}</a>
+                {% if m.context %}
+                <p class="match-context">{{ m.context }}</p>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<style>
+    .search-insights {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 20px;
+        margin-bottom: 30px;
+    }
+    /* make the match card span full width and feel larger */
+    .match-card {
+        grid-column: 1 / -1;
+        padding: 30px 20px;
+        /* give more vertical space for large list */
+    }
+
+    .insight-card {
+        background: #fff;
+        border-radius: 12px;
+        padding: 15px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+        border: 1px solid #eee;
+    }
+
+    .insight-header h4 {
+        margin: 0 0 15px 0;
+        font-size: 0.95rem;
+        color: #666;
+    }
+
+    .icon {
+        margin-right: 5px;
+    }
+
+    /* type distribution rows */
+    .type-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 4px 0;
+        border-bottom: 1px solid #f0f0f0;
+    }
+
+    .length-breakdown div {
+        margin-top: 6px;
+    }
+
+    .keywords .kw {
+        display: inline-block;
+        background: #f5f5f5;
+        margin: 2px 4px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 0.85rem;
+    }
+    /* matches list */
+    .match-list {
+        list-style: none;
+        padding-left: 0;
+        margin: 0;
+        font-size: 0.9rem;
+        /* allow the page to scroll rather than the card */
+    }
+    .match-list li {
+        margin-bottom: 8px;
+        line-height: 1.4;
+    }
+    .match-title {
+        font-weight: 700;
+        color: var(--primary-color);
+        text-decoration: none;
+        font-size: 1.1rem;
+    }
+    .match-title:hover {
+        text-decoration: underline;
+    }
+    .match-context {
+        margin: 4px 0 0 0;
+        font-size: 0.95rem;
+        color: #444;
+        padding-left: 1.5em;
+        line-height: 1.5;
+    }
+
+{% endif %}
+
+<div class="search-results">
+    <p class="search-summary">
+        {% if results %}
+        找到 {{ results|length }} 篇相关作品
+        {% else %}
+        没有找到与「{{ query }}」相关的作品
+        {% endif %}
+    </p>
+
+    {% for r in results %}
+    <a href="{{ url_for('work_detail', work_id=r.work.id) }}" class="search-result-item">
+        <div class="search-result-header">
+            <h4>{{ r.work.title }}</h4>
+            <span class="work-item-category">{{ r.work.category }}</span>
+        </div>
+        {% if r.context %}
+        <p class="search-context">{{ r.context }}</p>
+        {% endif %}
+        <div class="search-result-meta">
+            {{ r.work.char_count }} 字
+            {% if r.work.writing_date %} · {{ r.work.writing_date }}{% endif %}
+        </div>
+    </a>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

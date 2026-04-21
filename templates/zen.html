@@ -1,0 +1,4212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zen Writer - 沉浸式写作</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&family=Outfit:wght@300&display=swap"
+        rel="stylesheet">
+    <!-- SVG Noise Filter -->
+    <svg style="display: none;">
+        <defs>
+            <filter id="noise-filter" x="0%" y="0%" width="100%" height="100%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" seed="15" stitchTiles="stitch" result="noise"/>
+                <feColorMatrix type="saturate" values="0" in="noise" result="grayNoise"/>
+                <feBlend in="SourceGraphic" in2="grayNoise" mode="multiply" result="blend1"/>
+                <feBlend in="blend1" in2="grayNoise" mode="soft-light"/>
+            </filter>
+            <filter id="grain-filter" x="0%" y="0%" width="100%" height="100%">
+                <feTurbulence type="turbulence" baseFrequency="0.65" numOctaves="3" result="noise"/>
+                <feColorMatrix type="saturate" values="0" in="noise"/>
+                <feComponentTransfer>
+                    <feFuncR type="linear" slope="0.4" intercept="0"/>
+                    <feFuncG type="linear" slope="0.4" intercept="0"/>
+                    <feFuncB type="linear" slope="0.4" intercept="0"/>
+                    <feFuncA type="linear" slope="0.15" intercept="0"/>
+                </feComponentTransfer>
+            </filter>
+            <filter id="concrete-filter" x="0%" y="0%" width="100%" height="100%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="5" seed="42" stitchTiles="stitch" result="noise"/>
+                <feColorMatrix type="saturate" values="0" in="noise" result="gray"/>
+                <feComponentTransfer in="gray" result="lightNoise">
+                    <feFuncR type="linear" slope="0.3" intercept="0.35"/>
+                    <feFuncG type="linear" slope="0.3" intercept="0.35"/>
+                    <feFuncB type="linear" slope="0.3" intercept="0.35"/>
+                </feComponentTransfer>
+                <feComposite in="SourceGraphic" in2="lightNoise" operator="in" result="textured"/>
+                <feBlend in="textured" in2="lightNoise" mode="overlay"/>
+            </filter>
+        </defs>
+    </svg>
+    <style>
+        :root {
+            --bg-color: #f5f3f0;
+            --bg-base: #f0ede8;
+            --text-color: #1e1a14;
+            --border-color: rgba(0, 0, 0, 0.1);
+            --caret-color: #d71345;
+            --icon-color: #888;
+            --icon-hover: #333;
+            --toolbar-bg: rgba(255, 255, 255, 0.9);
+            --ghost-color: rgba(0, 0, 0, 0.25);
+            --font-family: 'Noto Serif SC', 'Songti SC', serif;
+        }
+
+        body.dark-mode {
+            --bg-color: #1a1a1c;
+            --bg-base: #1a1a1c;
+            --text-color: #d1c7b7;
+            --border-color: rgba(255, 255, 255, 0.1);
+            --caret-color: #ff9a9e;
+            --icon-color: #7d7063;
+            --icon-hover: #d1c7b7;
+            --toolbar-bg: rgba(40, 40, 42, 0.95);
+            --ghost-color: rgba(255, 255, 255, 0.2);
+        }
+
+        * {
+            box-sizing: border-box;
+            transition: background-color 0.5s ease, color 0.5s ease;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-base);
+            color: var(--text-color);
+            font-family: var(--font-family);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+        }
+
+        /* Concrete texture for light mode - dense noise */
+        body:not(.dark-mode)::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: -2;
+            background: var(--bg-color);
+        }
+
+        body:not(.dark-mode)::after {
+            content: '';
+            position: fixed;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            pointer-events: none;
+            z-index: -1;
+            opacity: 0.25;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        }
+
+        /* Editor Container */
+        .zen-container {
+            width: 100%;
+            max-width: 800px;
+            height: 100%;
+            padding: 100px 40px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+        }
+
+        /* Hide Scrollbar */
+        .zen-container::-webkit-scrollbar {
+            display: none;
+        }
+
+        .zen-container {
+            scrollbar-width: none;
+        }
+
+        .zen-title-input {
+            font-size: 2.2rem;
+            border: none;
+            background: transparent;
+            color: inherit;
+            font-family: inherit;
+            width: 100%;
+            outline: none;
+            font-weight: 700;
+            padding: 10px 0;
+            margin-bottom: 20px;
+            text-align: center;
+            border-bottom: 1px solid transparent;
+            transition: border-color 0.3s;
+        }
+
+        .zen-title-input:focus {
+            border-bottom-color: var(--border-color);
+        }
+
+        /* ContentEditable Editor */
+        .zen-editor {
+            width: 100%;
+            max-width: 100%;
+            min-height: 200px;
+            font-size: 1.25rem;
+            line-height: 2;
+            outline: none;
+            white-space: pre-wrap !important;
+            position: relative;
+            color: var(--text-color);
+            overflow-wrap: break-word !important;
+            word-wrap: break-word !important;
+            word-break: break-all !important;
+            display: block;
+        }
+
+        .zen-editor * {
+            white-space: pre-wrap !important;
+            overflow-wrap: break-word !important;
+            word-wrap: break-word !important;
+            word-break: break-all !important;
+            max-width: 100%;
+        }
+
+        .zen-editor p,
+        .zen-editor div {
+            margin: 0 0 1em 0;
+        }
+
+        /* Only force full width in horizontal mode to ensure wrapping */
+        body:not(.vertical-mode) .zen-editor p,
+        body:not(.vertical-mode) .zen-editor div {
+            width: 100%;
+        }
+
+        .zen-editor:empty:before {
+            content: attr(placeholder);
+            color: var(--icon-color);
+            opacity: 0.5;
+            pointer-events: none;
+        }
+
+        /* Light mode explicit contrast fix */
+        body:not(.dark-mode) .zen-editor {
+            color: #2c2015;
+        }
+
+        body:not(.dark-mode) .zen-title-input {
+            color: #1a1510;
+        }
+
+        /* --- Typing Effects (Modular) --- */
+        .zen-editor {
+            caret-color: var(--caret-color);
+        }
+
+        .zen-editor.typing-effect .char-animate {
+            animation: charFadeIn 0.25s ease-out forwards;
+        }
+
+        @keyframes charFadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.8) translateY(3px);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        /* Cursor glow effect - always visible when enabled */
+        .zen-editor.cursor-glow {
+            animation: cursorGlow 2s ease-in-out infinite;
+        }
+
+        @keyframes cursorGlow {
+            0%, 100% { 
+                text-shadow: 0 0 10px rgba(215, 19, 69, 0.1);
+            }
+            50% { 
+                text-shadow: 0 0 25px rgba(215, 19, 69, 0.25), 0 0 40px rgba(215, 19, 69, 0.1);
+            }
+        }
+
+        body.dark-mode .zen-editor.cursor-glow {
+            animation-name: cursorGlowDark;
+        }
+
+        @keyframes cursorGlowDark {
+            0%, 100% { 
+                text-shadow: 0 0 10px rgba(255, 154, 158, 0.15);
+            }
+            50% { 
+                text-shadow: 0 0 25px rgba(255, 154, 158, 0.3), 0 0 40px rgba(255, 154, 158, 0.15);
+            }
+        }
+
+        /* Typing ripple effect on input */
+        .typing-ripple {
+            position: fixed;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: radial-gradient(circle, var(--caret-color) 0%, transparent 70%);
+            opacity: 0.6;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            animation: rippleExpand 0.6s ease-out forwards;
+            z-index: 1000;
+        }
+
+        @keyframes rippleExpand {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0.6; }
+            100% { transform: translate(-50%, -50%) scale(2); opacity: 0; }
+        }
+
+        /* Background pulse on typing */
+        body.typing-pulse #hourglass-canvas {
+            animation: bgPulse 0.3s ease-out;
+        }
+
+        @keyframes bgPulse {
+            0% { opacity: 0.7; transform: scale(1); }
+            50% { opacity: 0.9; transform: scale(1.01); }
+            100% { opacity: 0.7; transform: scale(1); }
+        }
+
+        /* New paragraph animation */
+        .zen-editor p.paragraph-animate {
+            animation: paragraphSlideIn 0.4s ease-out;
+        }
+
+        @keyframes paragraphSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(15px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* Ghost Text (AI Suggestion) */
+        .ghost-text {
+            color: inherit;
+            opacity: 0.8;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        /* --- Ambient Canvas Background --- */
+        #hourglass-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            pointer-events: none;
+            opacity: 0.7;
+        }
+
+        /* --- Vertical Writing Mode --- */
+        body.vertical-mode .zen-container {
+            writing-mode: vertical-rl;
+            padding: 80px 60px;
+            max-width: none;
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            flex-direction: column;
+            /* In vertical-rl, column means side-by-side right-to-left */
+            display: flex;
+            align-items: center;
+        }
+
+        body.vertical-mode .zen-title-input {
+            text-align: left;
+            border-bottom: none;
+            border-right: 1px solid transparent;
+            width: auto;
+            min-height: 50px;
+            margin-bottom: 0;
+            margin-right: 0;
+            margin-left: 50px;
+            /* Space between title and content */
+            padding: 10px 0;
+            writing-mode: vertical-rl;
+            font-size: 2.8rem;
+            flex-shrink: 0;
+        }
+
+        body.vertical-mode .zen-title-input:focus {
+            border-right-color: var(--border-color);
+            border-bottom-color: transparent;
+        }
+
+        body.vertical-mode .zen-editor {
+            width: auto;
+            height: 100%;
+            min-width: 300px;
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            font-size: 1.4rem;
+            line-height: 2.2;
+            flex-grow: 1;
+            overflow-wrap: normal !important;
+            word-wrap: normal !important;
+            word-break: normal !important;
+        }
+
+        body.vertical-mode .zen-editor * {
+            overflow-wrap: normal !important;
+            word-wrap: normal !important;
+            word-break: normal !important;
+        }
+
+        body.vertical-mode .zen-editor p {
+            margin: 0 1em 0 0;
+        }
+
+        /* --- Adaptive Textures --- */
+        .zen-bg-prose {
+            background-color: #f5eadd;
+            background-image:
+                radial-gradient(circle at center, transparent 0%, rgba(255, 255, 255, 0.35) 100%),
+                url('https://www.transparenttextures.com/patterns/silk.png');
+        }
+
+        body.dark-mode.zen-bg-prose {
+            background-color: #242120;
+            background-image:
+                radial-gradient(circle at center, transparent 0%, rgba(0, 0, 0, 0.35) 100%),
+                url('https://www.transparenttextures.com/patterns/silk.png');
+            background-blend-mode: multiply;
+        }
+
+        .zen-bg-poetry {
+            background-color: #d9e2ec;
+            background-image: url('https://www.transparenttextures.com/patterns/pinstriped-suit.png');
+            background-size: 100% 2px;
+        }
+
+        body.dark-mode.zen-bg-poetry {
+            background-color: #1a1e22;
+            background-image: url('https://www.transparenttextures.com/patterns/pinstriped-suit.png');
+            background-blend-mode: overlay;
+        }
+
+        .zen-bg-novel {
+            background-color: #e5e5e5;
+            background-image: url('https://www.transparenttextures.com/patterns/paper-fibers.png');
+        }
+
+        body.dark-mode.zen-bg-novel {
+            background-color: #1f1f1f;
+            background-image: url('https://www.transparenttextures.com/patterns/paper-fibers.png');
+            background-blend-mode: multiply;
+        }
+
+        /* --- Floating Toolbar --- */
+        .zen-toolbar {
+            position: fixed;
+            top: 25px;
+            right: 25px;
+            display: flex;
+            gap: 12px;
+            padding: 12px 18px;
+            background-color: var(--toolbar-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 40px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+            opacity: 0.2;
+            /* Slightly more visible by default */
+            transform: translateX(5px);
+            z-index: 1000;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            backdrop-filter: blur(12px);
+        }
+
+        .zen-toolbar:hover {
+            opacity: 1;
+            transform: translateX(0);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+        }
+
+        .btn-icon {
+            background: none;
+            border: none;
+            padding: 8px;
+            cursor: pointer;
+            color: var(--icon-color);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .btn-icon:hover {
+            color: var(--icon-hover);
+            background-color: rgba(0, 0, 0, 0.05);
+        }
+
+        .btn-icon svg {
+            width: 20px;
+            height: 20px;
+            stroke-width: 2;
+        }
+
+        /* Modal Overlay */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+            z-index: 2000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            padding-bottom: 100px;
+            pointer-events: auto;
+        }
+
+        .modal-card {
+            background: var(--bg-color);
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+            color: var(--text-color);
+        }
+
+        .type-option {
+            display: block;
+            width: 100%;
+            padding: 15px;
+            margin: 10px 0;
+            border: 1px solid var(--border-color);
+            background: transparent;
+            color: inherit;
+            font-family: inherit;
+            font-size: 1.1rem;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.2s;
+        }
+
+        .type-option:hover {
+            background: rgba(0, 0, 0, 0.05);
+            border-color: var(--icon-color);
+        }
+
+        .word-count {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translate3d(-50%, 0, 0);
+            font-size: 0.85rem;
+            color: var(--icon-color);
+            opacity: 0.85;
+            font-family: sans-serif;
+            pointer-events: none;
+            z-index: 1000;
+            text-rendering: optimizeLegibility;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.75);
+            border: 1px solid rgba(0, 0, 0, 0.08);
+            backdrop-filter: none;
+        }
+
+        body.dark-mode .word-count {
+            background: rgba(20, 20, 20, 0.62);
+            border-color: rgba(255, 255, 255, 0.12);
+        }
+
+        .ai-indicator {
+            position: absolute;
+            right: -20px;
+            top: 0;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .ai-indicator.loading {
+            opacity: 1;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            50% {
+                opacity: 0.5;
+            }
+        }
+
+        /* Work Switcher Styles */
+        .switcher-container {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .btn-switcher {
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-family: var(--font-family);
+            color: var(--icon-color);
+            cursor: pointer;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.3s;
+            max-width: 160px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .btn-switcher:hover {
+            background: rgba(0, 0, 0, 0.08);
+            color: var(--icon-hover);
+        }
+
+        .switcher-menu {
+            position: absolute;
+            top: calc(100% + 10px);
+            left: 0;
+            background: var(--toolbar-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            width: 200px;
+            max-height: 300px;
+            overflow-y: auto;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-10px);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 1001;
+            padding: 8px;
+            backdrop-filter: blur(20px);
+        }
+
+        .switcher-menu.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+
+        .switcher-item {
+            padding: 10px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            color: var(--icon-color);
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .switcher-item:hover {
+            background: rgba(0, 0, 0, 0.05);
+            color: var(--icon-hover);
+        }
+
+        .switcher-item.active {
+            color: var(--caret-color);
+            font-weight: 600;
+        }
+
+        .switcher-divider {
+            height: 1px;
+            background: var(--border-color);
+            margin: 6px 0;
+        }
+
+        .new-draft-item {
+            color: var(--caret-color);
+            font-weight: 600;
+        }
+
+        /* Toast Styles */
+        .zen-toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            padding: 10px 20px;
+            background: var(--toolbar-bg);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            border-radius: 30px;
+            font-size: 0.9rem;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            z-index: 2000;
+            backdrop-filter: blur(10px);
+        }
+
+        .zen-toast.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        body.dark-mode .btn-switcher {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        body.dark-mode .switcher-item:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        body.dark-mode .zen-toast {
+            background: rgba(40, 40, 42, 0.9);
+        }
+
+        /* --- Logic Mode Styles --- */
+        .zen-view {
+            width: 100%;
+            height: 100%;
+            transition: opacity 0.3s ease;
+            display: flex;
+            /* Ensure centering works for editor */
+            justify-content: center;
+        }
+
+        .zen-view.hidden {
+            display: none !important;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #logic-view {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg-color);
+            overflow-y: auto;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .outline-generator {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+        }
+
+        .outline-header {
+            text-align: center;
+            padding: 20px 0;
+        }
+
+        .outline-title {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            font-size: 1.5rem;
+            font-weight: 500;
+            color: var(--text-color);
+            margin-bottom: 8px;
+        }
+
+        .outline-subtitle {
+            font-size: 0.9rem;
+            color: var(--text-color);
+            opacity: 0.6;
+        }
+
+        .outline-content {
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+        }
+
+        .outline-input-section,
+        .outline-output-section {
+            background: var(--toolbar-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 24px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .input-header,
+        .output-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .input-header label,
+        .output-header label {
+            font-size: 1rem;
+            font-weight: 500;
+            color: var(--text-color);
+        }
+
+        .input-actions,
+        .output-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-outline-primary,
+        .btn-outline-secondary {
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-outline-primary {
+            background: var(--gold-thread);
+            color: white;
+            border-color: var(--gold-thread);
+        }
+
+        .btn-outline-primary:hover {
+            background: #FFD700;
+            border-color: #FFD700;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(184, 134, 11, 0.3);
+        }
+
+        .btn-outline-secondary {
+            background: var(--toolbar-bg);
+            color: var(--text-color);
+        }
+
+        .btn-outline-secondary:hover {
+            background: var(--hover-bg);
+            border-color: var(--gold-thread);
+        }
+
+        .outline-text-input {
+            width: 100%;
+            min-height: 300px;
+            padding: 16px;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-family);
+            font-size: 0.9rem;
+            line-height: 1.6;
+            resize: vertical;
+            outline: none;
+            transition: border-color 0.2s ease;
+        }
+
+        .outline-text-input:focus {
+            border-color: var(--gold-thread);
+            box-shadow: 0 0 0 3px rgba(184, 134, 11, 0.1);
+        }
+
+        .outline-text-input::placeholder {
+            color: var(--text-color);
+            opacity: 0.4;
+        }
+
+        .input-stats {
+            margin-top: 12px;
+            font-size: 0.8rem;
+            color: var(--text-color);
+            opacity: 0.6;
+            text-align: right;
+        }
+
+        .outline-result {
+            min-height: 200px;
+        }
+
+        .outline-title-display {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: var(--text-color);
+            margin-bottom: 16px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid var(--gold-thread);
+        }
+
+        .outline-structure-type {
+            font-size: 0.85rem;
+            color: var(--gold-thread);
+            margin-bottom: 20px;
+            padding: 4px 12px;
+            background: rgba(184, 134, 11, 0.1);
+            border-radius: 20px;
+            display: inline-block;
+        }
+
+        .outline-main-points {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .outline-point {
+            display: flex;
+            gap: 16px;
+            align-items: flex-start;
+        }
+
+        .outline-point-number {
+            min-width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: var(--gold-thread);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            font-weight: 600;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .outline-point-content {
+            flex: 1;
+        }
+
+        .outline-point-title {
+            font-weight: 600;
+            color: var(--text-color);
+            margin-bottom: 8px;
+            line-height: 1.4;
+        }
+
+        .outline-point-details {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-left: 16px;
+        }
+
+        .outline-point-detail {
+            font-size: 0.9rem;
+            color: var(--text-color);
+            opacity: 0.8;
+            line-height: 1.5;
+            position: relative;
+            padding-left: 12px;
+        }
+
+        .outline-point-detail::before {
+            content: "•";
+            position: absolute;
+            left: 0;
+            color: var(--gold-thread);
+            font-weight: bold;
+        }
+
+        .outline-themes {
+            margin-top: 24px;
+            padding-top: 16px;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .outline-themes-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-color);
+            margin-bottom: 12px;
+        }
+
+        .outline-themes-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .outline-theme-tag {
+            padding: 4px 12px;
+            background: rgba(184, 134, 11, 0.1);
+            color: var(--gold-thread);
+            border-radius: 16px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+
+        .outline-loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 60px 20px;
+            gap: 20px;
+        }
+
+        .loading-spinner {
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            font-size: 1rem;
+            color: var(--text-color);
+            opacity: 0.7;
+        }
+
+        .outline-error {
+            padding: 20px;
+            background: rgba(255, 100, 100, 0.1);
+            border: 1px solid rgba(255, 100, 100, 0.3);
+            border-radius: 12px;
+            color: #ff6464;
+            text-align: center;
+        }
+
+        /* --- Effects Panel --- */
+        .effects-panel {
+            position: fixed;
+            top: 60px;
+            right: 20px;
+            width: 280px;
+            background: var(--toolbar-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 0;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+            z-index: 100;
+            display: none;
+            animation: slideDown 0.2s ease-out;
+        }
+
+        .effects-panel.active {
+            display: block;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .effects-panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            font-weight: 500;
+        }
+
+        .btn-icon-small {
+            background: none;
+            border: none;
+            padding: 4px;
+            cursor: pointer;
+            color: var(--icon-color);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-icon-small:hover {
+            color: var(--icon-hover);
+            background: rgba(0, 0, 0, 0.05);
+        }
+
+        .effects-section {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .effects-section:last-child {
+            border-bottom: none;
+        }
+
+        .effects-section-title {
+            font-size: 0.8rem;
+            color: var(--icon-color);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .effects-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+
+        .effect-option {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 8px 4px;
+            background: rgba(0, 0, 0, 0.03);
+            border: 1px solid transparent;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.75rem;
+        }
+
+        .effect-option:hover {
+            background: rgba(0, 0, 0, 0.06);
+        }
+
+        .effect-option.active {
+            background: rgba(139, 0, 0, 0.1);
+            border-color: rgba(139, 0, 0, 0.3);
+            color: #8b0000;
+        }
+
+        body.dark-mode .effect-option.active {
+            background: rgba(255, 154, 158, 0.15);
+            border-color: rgba(255, 154, 158, 0.3);
+            color: #ff9a9e;
+        }
+
+        .effect-icon {
+            font-size: 1.2rem;
+            margin-bottom: 2px;
+        }
+
+        .effect-name {
+            font-size: 0.7rem;
+            color: inherit;
+        }
+
+        .effects-toggle-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+        }
+
+        .effects-toggle-row span {
+            font-size: 0.9rem;
+        }
+
+        .effect-clear-btn {
+            width: 100%;
+            margin-top: 10px;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            color: var(--icon-color);
+            transition: all 0.2s;
+        }
+
+        .effect-clear-btn:hover {
+            background: rgba(139, 0, 0, 0.1);
+            border-color: rgba(139, 0, 0, 0.3);
+            color: #8b0000;
+        }
+
+        body.dark-mode .effect-clear-btn:hover {
+            background: rgba(255, 154, 158, 0.15);
+            border-color: rgba(255, 154, 158, 0.3);
+            color: #ff9a9e;
+        }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 40px;
+            height: 22px;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: 0.3s;
+            border-radius: 22px;
+        }
+
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: 0.3s;
+            border-radius: 50%;
+        }
+
+        .toggle-switch input:checked + .toggle-slider {
+            background-color: #8b0000;
+        }
+
+        body.dark-mode .toggle-switch input:checked + .toggle-slider {
+            background-color: #ff9a9e;
+        }
+
+        .toggle-switch input:checked + .toggle-slider:before {
+            transform: translateX(18px);
+        }
+
+        /* --- Focus Mode Styles --- */
+        .zen-editor.focus-mode p,
+        .zen-editor.focus-mode div {
+            transition: opacity 0.4s ease, transform 0.4s ease, filter 0.4s ease;
+        }
+
+        .zen-editor.focus-mode p.dim-1,
+        .zen-editor.focus-mode div.dim-1 {
+            opacity: 0.5;
+            filter: blur(0.3px);
+        }
+
+        .zen-editor.focus-mode p.dim-2,
+        .zen-editor.focus-mode div.dim-2 {
+            opacity: 0.25;
+            filter: blur(0.5px);
+        }
+
+        .zen-editor.focus-mode p.dim-3,
+        .zen-editor.focus-mode div.dim-3 {
+            opacity: 0.12;
+            filter: blur(0.8px);
+        }
+
+        .zen-editor.focus-mode p.dim-far,
+        .zen-editor.focus-mode div.dim-far {
+            opacity: 0.06;
+            filter: blur(1px);
+        }
+
+        /* Current paragraph highlight */
+        .zen-editor.focus-mode p.focus-current,
+        .zen-editor.focus-mode div.focus-current {
+            opacity: 1;
+            filter: none;
+            transform: scale(1.01);
+        }
+
+        /* Typewriter mode - cursor stays centered */
+        .zen-editor.typewriter-mode .zen-container {
+            scroll-behavior: smooth;
+        }
+
+        /* --- Writing Stats Display --- */
+        .stats-display {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+        }
+
+        .stat-item:last-child {
+            border-bottom: none;
+        }
+
+        .stat-label {
+            font-size: 0.85rem;
+            color: var(--icon-color);
+        }
+
+        .stat-value {
+            font-size: 0.95rem;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Flow state indicator */
+        .flow-indicator {
+            color: var(--icon-color);
+            transition: color 0.3s, text-shadow 0.3s;
+        }
+
+        .flow-indicator.in-flow {
+            color: #4CAF50;
+            text-shadow: 0 0 10px rgba(76, 175, 80, 0.5);
+            animation: flowPulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes flowPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        /* Paragraph navigation hint */
+        .focus-nav-hint {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--toolbar-bg);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: var(--icon-color);
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .focus-nav-hint.visible {
+            opacity: 1;
+        }
+
+        .focus-nav-hint kbd {
+            background: rgba(0, 0, 0, 0.1);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: inherit;
+            margin: 0 2px;
+        }
+
+        /* --- Instagram Export Modal --- */
+        .insta-export-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 200;
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .insta-export-modal.active {
+            display: flex;
+        }
+
+        .insta-export-content {
+            background: var(--bg-color);
+            border-radius: 16px;
+            width: 95%;
+            max-width: 900px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 30px;
+        }
+
+        .insta-export-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .insta-export-header h2 {
+            margin: 0;
+            font-weight: 400;
+        }
+
+        .insta-export-close {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--icon-color);
+            padding: 4px 8px;
+        }
+
+        .insta-export-close:hover {
+            color: var(--text-color);
+        }
+
+        .insta-section {
+            margin-bottom: 24px;
+        }
+
+        .insta-section-title {
+            font-size: 0.85rem;
+            color: var(--icon-color);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Template selector */
+        .insta-templates {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .insta-template {
+            width: 80px;
+            height: 80px;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            transition: all 0.2s;
+            overflow: hidden;
+        }
+
+        .insta-template:hover {
+            transform: scale(1.05);
+        }
+
+        .insta-template.active {
+            border-color: var(--caret-color);
+            box-shadow: 0 0 0 2px rgba(215, 19, 69, 0.2);
+        }
+
+        .insta-template-inky {
+            background: #1a1a1a;
+            color: #f5f5f5;
+            font-family: 'Noto Serif SC', serif;
+        }
+
+        .insta-template-paper {
+            background: #f5f0e6;
+            color: #4a4a4a;
+            font-family: 'Noto Serif SC', serif;
+        }
+
+        .insta-template-white {
+            background: #ffffff;
+            color: #2c2c2c;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        .insta-template-dusk {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #f0e6d3;
+            font-family: 'Noto Serif SC', serif;
+        }
+
+        .insta-template-xuan {
+            background: #f8f4eb;
+            color: #3a3a3a;
+            font-family: 'Noto Serif SC', serif;
+            position: relative;
+        }
+
+        .insta-template-xuan::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            opacity: 0.15;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='0.5' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)'/%3E%3C/svg%3E");
+        }
+
+        /* Options */
+        .insta-options {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 16px;
+        }
+
+        .insta-option {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .insta-option label {
+            font-size: 0.85rem;
+            color: var(--icon-color);
+        }
+
+        .insta-option select,
+        .insta-option input {
+            padding: 10px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-size: 0.9rem;
+        }
+
+        .insta-option input:focus,
+        .insta-option select:focus {
+            outline: none;
+            border-color: var(--caret-color);
+        }
+
+        /* Caption input */
+        .insta-caption-area {
+            width: 100%;
+        }
+
+        .insta-caption-area textarea {
+            width: 100%;
+            min-height: 80px;
+            padding: 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-size: 0.9rem;
+            resize: vertical;
+            font-family: inherit;
+        }
+
+        .insta-caption-area textarea:focus {
+            outline: none;
+            border-color: var(--caret-color);
+        }
+
+        /* Preview area */
+        .insta-preview {
+            display: flex;
+            gap: 16px;
+            overflow-x: auto;
+            padding: 20px 0;
+            background: #f5f5f5;
+            border-radius: 12px;
+            min-height: 200px;
+        }
+
+        .insta-preview-item {
+            flex-shrink: 0;
+            width: 180px;
+            aspect-ratio: 1;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+            font-size: 0.65rem;
+            text-align: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .insta-preview-item .page-num {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            font-size: 0.6rem;
+            color: #999;
+        }
+
+        /* Export buttons */
+        .insta-export-actions {
+            display: flex;
+            gap: 12px;
+            justify-content: flex-end;
+            margin-top: 24px;
+        }
+
+        .insta-export-actions .btn {
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .insta-export-actions .btn-secondary {
+            background: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+        }
+
+        .insta-export-actions .btn-secondary:hover {
+            background: rgba(0, 0, 0, 0.05);
+        }
+
+        .insta-export-actions .btn-primary {
+            background: #8b0000;
+            border: none;
+            color: white;
+        }
+
+        .insta-export-actions .btn-primary:hover {
+            background: #a00000;
+        }
+
+        body.dark-mode .insta-export-actions .btn-primary {
+            background: #ff9a9e;
+            color: #1a1a1a;
+        }
+
+        .insta-export-actions .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Hidden canvas for rendering */
+        .insta-render-canvas {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Type Selection Modal -->
+    <div id="type-modal" class="modal-overlay active">
+        <div class="modal-card">
+            <h2 style="margin-bottom: 20px; font-weight:300;">选择创作类型</h2>
+            <button class="type-option" onclick="selectType('prose')">散文 / 随笔 (Prose)</button>
+            <button class="type-option" onclick="selectType('poetry')">诗歌 (Poetry)</button>
+            <button class="type-option" onclick="selectType('novel')">小说 (Novel)</button>
+        </div>
+    </div>
+
+    <!-- Instagram Export Modal -->
+    <div id="insta-export-modal" class="insta-export-modal">
+        <div class="insta-export-content">
+            <div class="insta-export-header">
+                <h2>Instagram 导出</h2>
+                <button class="insta-export-close" onclick="closeInstagramExport()">&times;</button>
+            </div>
+
+            <div class="insta-section">
+                <div class="insta-section-title">选择模板</div>
+                <div class="insta-templates">
+                    <div class="insta-template insta-template-inky active" data-template="inky" onclick="selectInstaTemplate('inky')">
+                        <span>墨韵</span>
+                    </div>
+                    <div class="insta-template insta-template-paper" data-template="paper" onclick="selectInstaTemplate('paper')">
+                        <span>素笺</span>
+                    </div>
+                    <div class="insta-template insta-template-white" data-template="white" onclick="selectInstaTemplate('white')">
+                        <span>留白</span>
+                    </div>
+                    <div class="insta-template insta-template-dusk" data-template="dusk" onclick="selectInstaTemplate('dusk')">
+                        <span>暮色</span>
+                    </div>
+                    <div class="insta-template insta-template-xuan" data-template="xuan" onclick="selectInstaTemplate('xuan')">
+                        <span>宣纸</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="insta-section">
+                <div class="insta-section-title">设置</div>
+                <div class="insta-options">
+                    <div class="insta-option">
+                        <label>分割方式</label>
+                        <select id="insta-split-method">
+                            <option value="paragraph">按段落</option>
+                            <option value="lines">按8行固定</option>
+                        </select>
+                    </div>
+                    <div class="insta-option">
+                        <label>图片尺寸</label>
+                        <select id="insta-size">
+                            <option value="square">正方形 (1:1)</option>
+                            <option value="portrait" selected>竖版 (4:5)</option>
+                        </select>
+                    </div>
+                    <div class="insta-option">
+                        <label>字体大小</label>
+                        <select id="insta-font-size">
+                            <option value="small">小</option>
+                            <option value="medium" selected>中</option>
+                            <option value="large">大</option>
+                        </select>
+                    </div>
+                    <div class="insta-option">
+                        <label>添加标题</label>
+                        <select id="insta-show-title">
+                            <option value="none">无</option>
+                            <option value="first">仅第一张</option>
+                            <option value="all" selected>每张都有</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="insta-section">
+                <div class="insta-section-title">引言 (Caption)</div>
+                <div class="insta-caption-area">
+                    <textarea id="insta-caption" placeholder="为这篇作品写一段引言，将显示在最后一张图片的下方..."></textarea>
+                </div>
+            </div>
+
+            <div class="insta-section">
+                <div class="insta-section-title">预览 (<span id="insta-page-count">0</span> 张图片)</div>
+                <div class="insta-preview" id="insta-preview"></div>
+            </div>
+
+            <div class="insta-export-actions">
+                <button class="btn btn-secondary" onclick="closeInstagramExport()">取消</button>
+                <button class="btn btn-secondary" onclick="previewInstagram()">刷新预览</button>
+                <button class="btn btn-primary" id="insta-download-btn" onclick="downloadInstagram()">下载图片</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="zen-toolbar">
+        <div class="switcher-container">
+            <button class="btn-switcher" onclick="toggleSwitcher()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                </svg>
+                <span id="current-work-title-display">
+                    {% if current_work %}{{ current_work.title }}{% else %}新草稿{% endif %}
+                </span>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                    <path d="M6 9l6 6 6-6" />
+                </svg>
+            </button>
+            <div class="switcher-menu" id="switcher-menu">
+                <div class="switcher-item new-draft-item" onclick="switchWork('new')">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="12" y1="5" x2="12" y1="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    新建创作
+                </div>
+                <div class="switcher-divider"></div>
+                {% for w in works %}
+                <div class="switcher-item {{ 'active' if current_work and current_work.id == w.id }}"
+                    onclick="switchWork('{{ w.id }}')">
+                    {{ w.title[:15] }}{% if w.title|length > 15 %}...{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        <div style="width:1px; background:currentColor; opacity:0.1; margin:0 5px;"></div>
+        <button class="btn-icon" id="mode-toggle" onclick="toggleViewMode()" aria-label="切换视图 (写作/大纲生成)">
+            <svg id="icon-editor" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="display:none;">
+                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+            </svg>
+            <svg id="icon-logic" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14,2 14,8 20,8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+                <polyline points="10,9 9,9 8,9"/>
+            </svg>
+        </button>
+        <div style="width:1px; background:currentColor; opacity:0.1; margin:0 5px;"></div>
+        <button class="btn-icon" id="ai-toggle" onclick="toggleAI()" aria-label="智能补全(Tab)"
+            style="color:var(--caret-color)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+        </button>
+        <div style="width:1px; background:currentColor; opacity:0.1; margin:0 5px;"></div>
+        <button class="btn-icon" id="vertical-toggle" onclick="toggleVertical()" aria-label="竖列/横向切换">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 3v18" />
+                <path d="M17 8H7" />
+                <path d="M17 12H7" />
+                <path d="M17 16H7" />
+            </svg>
+        </button>
+        <button class="btn-icon" onclick="toggleTheme()" aria-label="夜间模式">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+        </button>
+        <button class="btn-icon" onclick="toggleEffectsPanel()" aria-label="特效设置">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+            </svg>
+        </button>
+        <button class="btn-icon" onclick="toggleFullscreen()" aria-label="全屏沉浸">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+            </svg>
+        </button>
+        <div style="width:1px; background:currentColor; opacity:0.1; margin:0 5px;"></div>
+        <button class="btn-icon" onclick="saveWork()" aria-label="保存草稿">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+        </button>
+        <button class="btn-icon" onclick="openInstagramExport()" aria-label="Instagram导出">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/>
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/>
+                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
+            </svg>
+        </button>
+        <a href="{{ url_for('index') }}" class="btn-icon" aria-label="退出">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+        </a>
+    </div>
+
+    <!-- Effects Panel -->
+    <div id="effects-panel" class="effects-panel">
+        <div class="effects-panel-header">
+            <span>特效设置</span>
+            <button class="btn-icon-small" onclick="toggleEffectsPanel()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 6L6 18M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+        <div class="effects-section">
+            <div class="effects-section-title">背景特效（可多选）</div>
+            <div class="effects-grid" id="bg-effect-options">
+                <button class="effect-option" data-effect="meteor" onclick="toggleBgEffect('meteor')">
+                    <span class="effect-icon">☄</span>
+                    <span class="effect-name">流星</span>
+                </button>
+                <button class="effect-option" data-effect="rain" onclick="toggleBgEffect('rain')">
+                    <span class="effect-icon">🌧</span>
+                    <span class="effect-name">雨滴</span>
+                </button>
+                <button class="effect-option" data-effect="snow" onclick="toggleBgEffect('snow')">
+                    <span class="effect-icon">❄</span>
+                    <span class="effect-name">雪花</span>
+                </button>
+                <button class="effect-option" data-effect="firefly" onclick="toggleBgEffect('firefly')">
+                    <span class="effect-icon">✦</span>
+                    <span class="effect-name">萤火虫</span>
+                </button>
+                <button class="effect-option" data-effect="petal" onclick="toggleBgEffect('petal')">
+                    <span class="effect-icon">🌸</span>
+                    <span class="effect-name">花瓣</span>
+                </button>
+                <button class="effect-option" data-effect="star" onclick="toggleBgEffect('star')">
+                    <span class="effect-icon">★</span>
+                    <span class="effect-name">星空</span>
+                </button>
+                <button class="effect-option" data-effect="bubble" onclick="toggleBgEffect('bubble')">
+                    <span class="effect-icon">○</span>
+                    <span class="effect-name">气泡</span>
+                </button>
+            </div>
+            <button class="effect-clear-btn" onclick="clearBgEffects()">清除全部</button>
+        </div>
+        <div class="effects-section">
+            <div class="effects-section-title">聚焦模式</div>
+            <div class="effects-toggle-row">
+                <span>聚焦模式</span>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="focus-mode-toggle" onchange="toggleFocusMode()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+            <div class="effects-toggle-row">
+                <span>打字机模式</span>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="typewriter-mode-toggle" onchange="toggleTypewriterMode()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+        <div class="effects-section">
+            <div class="effects-section-title">打字特效</div>
+            <div class="effects-toggle-row">
+                <span>字符动画</span>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="typing-animation-toggle" onchange="toggleTypingAnimation()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+            <div class="effects-toggle-row">
+                <span>光标呼吸</span>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="cursor-glow-toggle" onchange="toggleCursorGlow()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+            <div class="effects-toggle-row">
+                <span>输入波纹</span>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="typing-ripple-toggle" onchange="toggleTypingRipple()">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+        <div class="effects-section">
+            <div class="effects-section-title">写作统计</div>
+            <div class="stats-display" id="writing-stats">
+                <div class="stat-item">
+                    <span class="stat-label">本次字数</span>
+                    <span class="stat-value" id="session-words">0</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">写作速度</span>
+                    <span class="stat-value" id="session-wpm">--</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">心流状态</span>
+                    <span class="stat-value flow-indicator" id="flow-indicator">--</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hourglass Background Canvas -->
+    <canvas id="hourglass-canvas"></canvas>
+
+    <div id="editor-view" class="zen-view">
+        <div class="zen-container" id="zen-container">
+            <input type="hidden" id="work-id-hidden" value="{{ current_work.id if current_work else '' }}">
+            <input type="hidden" id="work-type-hidden" value="{{ current_work.type if current_work else '' }}">
+            <input type="hidden" id="work-writing-date" value="{{ current_work.writing_date if current_work else '' }}">
+            <textarea id="work-content-hidden"
+                style="display:none;">{{ current_work.content if current_work else '' }}</textarea>
+            <input type="text" id="work-title" class="zen-title-input" placeholder="无题" autocomplete="off"
+                value="{{ current_work.title if current_work else '' }}">
+            <!-- ContentEditable Div -->
+            <div id="work-content" class="zen-editor" contenteditable="true" placeholder="在此开始写作..." spellcheck="false">
+            </div>
+        </div>
+    </div>
+
+    <!-- Focus Mode Navigation Hint -->
+    <div class="focus-nav-hint" id="focus-nav-hint">
+        <kbd>↑</kbd><kbd>↓</kbd> 切换段落
+    </div>
+
+    <!-- Outline Generator View -->
+    <div id="logic-view" class="zen-view hidden">
+        <div class="outline-generator">
+            <div class="outline-header">
+                <div class="outline-title">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14,2 14,8 20,8"/>
+                        <line x1="16" y1="13" x2="8" y2="13"/>
+                        <line x1="16" y1="17" x2="8" y2="17"/>
+                        <polyline points="10,9 9,9 8,9"/>
+                    </svg>
+                    <span>智能大纲生成</span>
+                </div>
+                <div class="outline-subtitle">粘贴文本，AI 帮你提炼结构化大纲</div>
+            </div>
+
+            <div class="outline-content">
+                <!-- Input Section -->
+                <div class="outline-input-section">
+                    <div class="input-header">
+                        <label for="outline-text-input">输入文本</label>
+                        <div class="input-actions">
+                            <button class="btn-outline-secondary" onclick="clearInput()">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polyline points="3 6 5 6 21 6"/>
+                                    <path d="m19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                                    <line x1="10" y1="11" x2="10" y2="17"/>
+                                    <line x1="14" y1="11" x2="14" y2="17"/>
+                                </svg>
+                                清空
+                            </button>
+                            <button class="btn-outline-primary" onclick="console.log('Button clicked'); generateOutline()" id="generate-btn">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                                </svg>
+                                生成大纲
+                            </button>
+                        </div>
+                    </div>
+                    <textarea
+                        id="outline-text-input"
+                        class="outline-text-input"
+                        placeholder="在此粘贴您想要转换为大纲的文本...&#10;&#10;支持任意长度的文章、笔记、文档等&#10;AI 将自动分析结构并生成清晰的提纲"
+                        spellcheck="false"
+                    ></textarea>
+                    <div class="input-stats">
+                        <span id="input-char-count">0 字符</span>
+                    </div>
+                </div>
+
+                <!-- Output Section -->
+                <div class="outline-output-section" id="outline-output-section" style="display: none;">
+                    <div class="output-header">
+                        <label>生成的大纲</label>
+                        <div class="output-actions">
+                            <button class="btn-outline-secondary" onclick="copyOutline()">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                                </svg>
+                                复制
+                            </button>
+                            <button class="btn-outline-secondary" onclick="exportOutline()">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                    <polyline points="7 10 12 15 17 10"/>
+                                    <line x1="12" y1="15" x2="12" y2="3"/>
+                                </svg>
+                                导出
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="outline-result" id="outline-result">
+                        <!-- Generated outline will appear here -->
+                    </div>
+                </div>
+
+                <!-- Loading State -->
+                <div class="outline-loading" id="outline-loading" style="display: none;">
+                    <div class="loading-spinner">
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10" stroke-dasharray="31.416" stroke-dashoffset="31.416">
+                                <animate attributeName="stroke-dashoffset" dur="1s" repeatCount="indefinite" values="31.416;0"/>
+                            </circle>
+                        </svg>
+                    </div>
+                    <div class="loading-text">AI 正在分析文本结构...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="word-count" id="word-count">0 字 | prose</div>
+    <div class="zen-toast" id="zen-toast">已保存</div>
+
+    <script>
+        const editor = document.getElementById('work-content');
+        const title = document.getElementById('work-title');
+        const container = document.getElementById('zen-container');
+        const modal = document.getElementById('type-modal');
+        const hourglassCanvas = document.getElementById('hourglass-canvas');
+        const ctx = hourglassCanvas.getContext('2d');
+
+        const workIdEl = document.getElementById('work-id-hidden');
+        const workContentHidden = document.getElementById('work-content-hidden');
+        const workTypeEl = document.getElementById('work-type-hidden');
+        let currentWorkId = workIdEl ? (workIdEl.value || null) : null;
+        let currentType = 'prose';
+        
+        // Load existing work type or default to prose
+        if (workTypeEl && workTypeEl.value) {
+            const savedType = workTypeEl.value;
+            currentType = savedType === '诗歌' ? 'poetry' : (savedType === '小说' ? 'novel' : (savedType === '散文' ? 'prose' : 'prose'));
+            document.body.classList.remove('zen-bg-prose', 'zen-bg-poetry', 'zen-bg-novel');
+            document.body.classList.add('zen-bg-' + currentType);
+        }
+        
+        let viewMode = 'editor';
+        let aiEnabled = true;
+        let suggestion = '';
+        let lastInputTime = 0;
+        let isFlowing = false;
+        let effectsEnabled = true;
+
+        // --- Logic Chain Variables ---
+        let categories = [];
+        let nodes = [];
+        let connections = [];
+        let activeCategoryId = null;
+        let draggedNode = null;
+        let isLineToolActive = false;
+        let dragOffset = { x: 0, y: 0 };
+        let activeConnectionDrag = null;
+
+        // --- Outline Generator Variables ---
+        let currentOutline = null;
+
+        // --- Hourglass Animation Logic ---
+        function resize() {
+            hourglassCanvas.width = window.innerWidth;
+            hourglassCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- Meteors (Dark Mode) ---
+        const meteors = Array.from({ length: 12 }, () => createMeteor());
+
+        function createMeteor() {
+            return {
+                x: Math.random() * window.innerWidth * 1.5 - window.innerWidth * 0.25,
+                y: -80 - Math.random() * 400,
+                len: 60 + Math.random() * 100,
+                speed: 1.2 + Math.random() * 2.2,
+                opacity: 0.2 + Math.random() * 0.5,
+                width: 0.6 + Math.random() * 0.8,
+            };
+        }
+
+        function drawMeteors() {
+            ctx.clearRect(0, 0, hourglassCanvas.width, hourglassCanvas.height);
+            const angle = Math.PI / 5; // ~36°
+            const dx = Math.cos(angle);
+            const dy = Math.sin(angle);
+
+            meteors.forEach(m => {
+                m.x += m.speed * dx;
+                m.y += m.speed * dy;
+                if (m.y > hourglassCanvas.height + 100) {
+                    Object.assign(m, createMeteor());
+                    m.x = Math.random() * hourglassCanvas.width;
+                    m.y = -80 - Math.random() * 200;
+                }
+
+                const grad = ctx.createLinearGradient(
+                    m.x, m.y,
+                    m.x - m.len * dx, m.y - m.len * dy
+                );
+                grad.addColorStop(0, `rgba(255, 240, 200, ${m.opacity})`);
+                grad.addColorStop(0.5, `rgba(255, 220, 150, ${m.opacity * 0.4})`);
+                grad.addColorStop(1, `rgba(255, 200, 100, 0)`);
+
+                ctx.beginPath();
+                ctx.moveTo(m.x, m.y);
+                ctx.lineTo(m.x - m.len * dx, m.y - m.len * dy);
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = m.width;
+                ctx.stroke();
+
+                // Glowing head
+                const headGrad = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, 2.5);
+                headGrad.addColorStop(0, `rgba(255, 245, 220, ${m.opacity})`);
+                headGrad.addColorStop(1, `rgba(255, 200, 100, 0)`);
+                ctx.beginPath();
+                ctx.arc(m.x, m.y, 2.5, 0, Math.PI * 2);
+                ctx.fillStyle = headGrad;
+                ctx.fill();
+            });
+        }
+
+        // --- Rain (Light Mode) ---
+        const raindrops = Array.from({ length: 80 }, () => createRaindrop());
+
+        function createRaindrop() {
+            return {
+                x: Math.random() * window.innerWidth,
+                y: -Math.random() * window.innerHeight,
+                len: 8 + Math.random() * 14,
+                speed: 3 + Math.random() * 5,
+                opacity: 0.06 + Math.random() * 0.12,
+                dx: -0.5 + Math.random() * 0.3,  // slight horizontal drift
+            };
+        }
+
+        function drawRain() {
+            ctx.clearRect(0, 0, hourglassCanvas.width, hourglassCanvas.height);
+            raindrops.forEach(r => {
+                r.y += r.speed + (isFlowing ? flowIntensity * 2 : 0);
+                r.x += r.dx;
+                if (r.y > hourglassCanvas.height + 20) {
+                    r.y = -Math.random() * 50;
+                    r.x = Math.random() * hourglassCanvas.width;
+                }
+                ctx.beginPath();
+                ctx.moveTo(r.x, r.y);
+                ctx.lineTo(r.x + r.dx * r.len * 0.5, r.y + r.len);
+                ctx.strokeStyle = `rgba(100, 140, 180, ${r.opacity})`;
+                ctx.lineWidth = 0.7;
+                ctx.stroke();
+            });
+        }
+
+        let flowIntensity = 0;
+        let activeEffects = []; // Array to hold multiple active effects
+        const allEffects = ['meteor', 'rain', 'snow', 'firefly', 'petal', 'star', 'bubble'];
+
+        // --- Effect Configurations ---
+        const effectConfigs = {
+            none: { particles: [], draw: function() { ctx.clearRect(0, 0, hourglassCanvas.width, hourglassCanvas.height); } },
+            meteor: { particles: [], init: function() { this.particles = Array.from({ length: 12 }, () => createMeteor()); } },
+            rain: { particles: [], init: function() { this.particles = Array.from({ length: 80 }, () => createRaindrop()); } },
+            snow: { particles: [], init: function() { this.particles = Array.from({ length: 60 }, () => createSnowflake()); } },
+            firefly: { particles: [], init: function() { this.particles = Array.from({ length: 25 }, () => createFirefly()); } },
+            petal: { particles: [], init: function() { this.particles = Array.from({ length: 20 }, () => createPetal()); } },
+            star: { particles: [], init: function() { this.particles = Array.from({ length: 100 }, () => createStar()); } },
+            bubble: { particles: [], init: function() { this.particles = Array.from({ length: 30 }, () => createBubble()); } }
+        };
+
+        // Initialize all effects
+        Object.keys(effectConfigs).forEach(key => {
+            if (effectConfigs[key].init) effectConfigs[key].init();
+        });
+
+        // --- Create Particle Functions ---
+        function createSnowflake() {
+            return {
+                x: Math.random() * window.innerWidth,
+                y: -Math.random() * window.innerHeight,
+                radius: 1 + Math.random() * 3,
+                speed: 0.5 + Math.random() * 1.5,
+                opacity: 0.3 + Math.random() * 0.5,
+                drift: (Math.random() - 0.5) * 0.5,
+                rotation: Math.random() * Math.PI * 2,
+                rotationSpeed: (Math.random() - 0.5) * 0.02
+            };
+        }
+
+        function createFirefly() {
+            return {
+                x: Math.random() * window.innerWidth,
+                y: Math.random() * window.innerHeight,
+                radius: 2 + Math.random() * 3,
+                speedX: (Math.random() - 0.5) * 0.8,
+                speedY: (Math.random() - 0.5) * 0.8,
+                opacity: 0,
+                maxOpacity: 0.4 + Math.random() * 0.6,
+                fadeSpeed: 0.01 + Math.random() * 0.02,
+                fadingIn: true
+            };
+        }
+
+        function createPetal() {
+            return {
+                x: Math.random() * window.innerWidth * 1.5 - window.innerWidth * 0.25,
+                y: -50 - Math.random() * 200,
+                size: 8 + Math.random() * 12,
+                speed: 0.8 + Math.random() * 1.2,
+                opacity: 0.4 + Math.random() * 0.4,
+                rotation: Math.random() * Math.PI * 2,
+                rotationSpeed: (Math.random() - 0.5) * 0.03,
+                sway: Math.random() * Math.PI * 2,
+                swaySpeed: 0.01 + Math.random() * 0.02,
+                swayAmount: 20 + Math.random() * 30
+            };
+        }
+
+        function createStar() {
+            return {
+                x: Math.random() * window.innerWidth,
+                y: Math.random() * window.innerHeight,
+                radius: 0.5 + Math.random() * 1.5,
+                baseOpacity: 0.2 + Math.random() * 0.5,
+                opacity: 0,
+                twinkleSpeed: 0.02 + Math.random() * 0.03,
+                phase: Math.random() * Math.PI * 2
+            };
+        }
+
+        function createBubble() {
+            return {
+                x: Math.random() * window.innerWidth,
+                y: window.innerHeight + Math.random() * 100,
+                radius: 3 + Math.random() * 8,
+                speed: 0.3 + Math.random() * 0.8,
+                opacity: 0.1 + Math.random() * 0.2,
+                wobble: Math.random() * Math.PI * 2,
+                wobbleSpeed: 0.02 + Math.random() * 0.02
+            };
+        }
+
+        // --- Draw Effect Functions ---
+        function drawEffect(effectName) {
+            const isDark = document.body.classList.contains('dark-mode');
+            const config = effectConfigs[effectName];
+
+            switch(effectName) {
+                case 'meteor':
+                    drawMeteors();
+                    break;
+                case 'rain':
+                    drawRain();
+                    break;
+                case 'snow':
+                    drawSnow(config.particles);
+                    break;
+                case 'firefly':
+                    drawFireflies(config.particles);
+                    break;
+                case 'petal':
+                    drawPetals(config.particles);
+                    break;
+                case 'star':
+                    drawStars(config.particles);
+                    break;
+                case 'bubble':
+                    drawBubbles(config.particles);
+                    break;
+                default:
+                    ctx.clearRect(0, 0, hourglassCanvas.width, hourglassCanvas.height);
+            }
+        }
+
+        function drawSnow(particles) {
+            particles.forEach(p => {
+                p.y += p.speed + (isFlowing ? flowIntensity * 1.5 : 0);
+                p.x += p.drift + Math.sin(p.y * 0.01) * 0.3;
+                p.rotation += p.rotationSpeed;
+
+                if (p.y > hourglassCanvas.height + 10) {
+                    p.y = -10;
+                    p.x = Math.random() * hourglassCanvas.width;
+                }
+                if (p.x < 0) p.x = hourglassCanvas.width;
+                if (p.x > hourglassCanvas.width) p.x = 0;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`;
+                ctx.fill();
+            });
+        }
+
+        function drawFireflies(particles) {
+            particles.forEach(p => {
+                p.x += p.speedX;
+                p.y += p.speedY;
+
+                // Boundary check
+                if (p.x < 0 || p.x > hourglassCanvas.width) p.speedX *= -1;
+                if (p.y < 0 || p.y > hourglassCanvas.height) p.speedY *= -1;
+
+                // Fade in/out
+                if (p.fadingIn) {
+                    p.opacity += p.fadeSpeed;
+                    if (p.opacity >= p.maxOpacity) p.fadingIn = false;
+                } else {
+                    p.opacity -= p.fadeSpeed;
+                    if (p.opacity <= 0) p.fadingIn = true;
+                }
+
+                // Glow effect
+                const gradient = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius * 3);
+                gradient.addColorStop(0, `rgba(180, 255, 100, ${p.opacity})`);
+                gradient.addColorStop(0.5, `rgba(150, 255, 80, ${p.opacity * 0.5})`);
+                gradient.addColorStop(1, 'rgba(100, 200, 50, 0)');
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius * 3, 0, Math.PI * 2);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+            });
+        }
+
+        function drawPetals(particles) {
+            particles.forEach(p => {
+                p.y += p.speed + (isFlowing ? flowIntensity * 2 : 0);
+                p.x += Math.sin(p.sway) * 0.5;
+                p.sway += p.swaySpeed;
+                p.rotation += p.rotationSpeed;
+
+                if (p.y > hourglassCanvas.height + 50) {
+                    p.y = -50;
+                    p.x = Math.random() * window.innerWidth * 1.5 - window.innerWidth * 0.25;
+                }
+
+                ctx.save();
+                ctx.translate(p.x, p.y);
+                ctx.rotate(p.rotation);
+
+                // Draw petal shape
+                ctx.beginPath();
+                ctx.ellipse(0, 0, p.size * 0.4, p.size, 0, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 182, 193, ${p.opacity})`;
+                ctx.fill();
+
+                ctx.restore();
+            });
+        }
+
+        function drawStars(particles) {
+            particles.forEach(p => {
+                p.phase += p.twinkleSpeed;
+                p.opacity = p.baseOpacity * (0.5 + 0.5 * Math.sin(p.phase));
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`;
+                ctx.fill();
+
+                // Add glow for brighter stars
+                if (p.baseOpacity > 0.4) {
+                    const gradient = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius * 3);
+                    gradient.addColorStop(0, `rgba(255, 255, 255, ${p.opacity * 0.5})`);
+                    gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius * 3, 0, Math.PI * 2);
+                    ctx.fillStyle = gradient;
+                    ctx.fill();
+                }
+            });
+        }
+
+        function drawBubbles(particles) {
+            particles.forEach(p => {
+                p.y -= p.speed;
+                p.wobble += p.wobbleSpeed;
+                p.x += Math.sin(p.wobble) * 0.3;
+
+                if (p.y < -p.radius * 2) {
+                    p.y = window.innerHeight + p.radius;
+                    p.x = Math.random() * window.innerWidth;
+                }
+
+                // Draw bubble with highlight
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(200, 230, 255, ${p.opacity})`;
+                ctx.fill();
+                ctx.strokeStyle = `rgba(255, 255, 255, ${p.opacity + 0.1})`;
+                ctx.lineWidth = 0.5;
+                ctx.stroke();
+
+                // Highlight
+                ctx.beginPath();
+                ctx.arc(p.x - p.radius * 0.3, p.y - p.radius * 0.3, p.radius * 0.2, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity + 0.2})`;
+                ctx.fill();
+            });
+        }
+
+        function drawAmbient() {
+            if (!effectsEnabled) {
+                ctx.clearRect(0, 0, hourglassCanvas.width, hourglassCanvas.height);
+                requestAnimationFrame(drawAmbient);
+                return;
+            }
+
+            ctx.clearRect(0, 0, hourglassCanvas.width, hourglassCanvas.height);
+
+            if (isFlowing) flowIntensity = Math.min(flowIntensity + 0.04, 1);
+            else flowIntensity = Math.max(flowIntensity - 0.015, 0);
+
+            // Draw all active effects
+            if (activeEffects.length === 0) {
+                // Default: auto-select based on theme
+                const isDark = document.body.classList.contains('dark-mode');
+                drawEffect(isDark ? 'meteor' : 'rain');
+            } else {
+                activeEffects.forEach(effect => {
+                    drawEffect(effect);
+                });
+            }
+
+            requestAnimationFrame(drawAmbient);
+        }
+        drawAmbient();
+
+        function toggleBgEffect(effect) {
+            const idx = activeEffects.indexOf(effect);
+            if (idx === -1) {
+                activeEffects.push(effect);
+            } else {
+                activeEffects.splice(idx, 1);
+            }
+            effectsEnabled = activeEffects.length > 0;
+            saveEffectsToStorage();
+            updateEffectsPanelState();
+        }
+
+        function saveEffectsToStorage() {
+            localStorage.setItem('zen_active_effects', JSON.stringify(activeEffects));
+        }
+
+        function getEffectName(effect) {
+            const names = {
+                none: '关闭',
+                meteor: '流星',
+                rain: '雨滴',
+                snow: '雪花',
+                firefly: '萤火虫',
+                petal: '花瓣',
+                star: '星空',
+                bubble: '气泡'
+            };
+            return names[effect] || effect;
+        }
+
+        // --- Effects Panel ---
+        function toggleEffectsPanel() {
+            const panel = document.getElementById('effects-panel');
+            panel.classList.toggle('active');
+            updateEffectsPanelState();
+        }
+
+        function clearBgEffects() {
+            activeEffects = [];
+            effectsEnabled = false;
+            saveEffectsToStorage();
+            updateEffectsPanelState();
+        }
+
+        function updateEffectsPanelState() {
+            // Update background effect buttons (multi-select)
+            document.querySelectorAll('.effect-option[data-effect]').forEach(btn => {
+                const effect = btn.dataset.effect;
+                btn.classList.toggle('active', activeEffects.includes(effect));
+            });
+
+            // Update typing effect toggles
+            document.getElementById('typing-animation-toggle').checked = typingAnimationEnabled;
+            document.getElementById('cursor-glow-toggle').checked = cursorGlowEnabled;
+            document.getElementById('typing-ripple-toggle').checked = typingRippleEnabled;
+
+            // Update focus mode and typewriter mode toggles
+            if (document.getElementById('focus-mode-toggle')) {
+                document.getElementById('focus-mode-toggle').checked = focusModeEnabled;
+            }
+            if (document.getElementById('typewriter-mode-toggle')) {
+                document.getElementById('typewriter-mode-toggle').checked = typewriterModeEnabled;
+            }
+        }
+
+        // --- Typing Effects (Modular) ---
+        let typingAnimationEnabled = true;
+        let cursorGlowEnabled = true;
+        let typingRippleEnabled = true;
+
+        function toggleTypingAnimation() {
+            typingAnimationEnabled = !typingAnimationEnabled;
+            editor.classList.toggle('typing-effect', typingAnimationEnabled);
+            localStorage.setItem('zen_typing_animation', typingAnimationEnabled);
+            updateEffectsPanelState();
+        }
+
+        function toggleCursorGlow() {
+            cursorGlowEnabled = !cursorGlowEnabled;
+            if (cursorGlowEnabled) {
+                editor.classList.add('cursor-glow');
+            } else {
+                editor.classList.remove('cursor-glow');
+            }
+            localStorage.setItem('zen_cursor_glow', cursorGlowEnabled);
+            updateEffectsPanelState();
+        }
+
+        function toggleTypingRipple() {
+            typingRippleEnabled = !typingRippleEnabled;
+            localStorage.setItem('zen_typing_ripple', typingRippleEnabled);
+            updateEffectsPanelState();
+        }
+
+        // --- Focus Mode ---
+        let focusModeEnabled = false;
+        let currentFocusedParagraph = null;
+
+        function toggleFocusMode() {
+            focusModeEnabled = !focusModeEnabled;
+            editor.classList.toggle('focus-mode', focusModeEnabled);
+            localStorage.setItem('zen_focus_mode', focusModeEnabled);
+            updateEffectsPanelState();
+            if (focusModeEnabled) {
+                updateFocusMode();
+            } else {
+                clearFocusDimming();
+            }
+        }
+
+        function updateFocusMode() {
+            if (!focusModeEnabled) return;
+
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+
+            let node = selection.anchorNode;
+            // Find the paragraph element
+            while (node && node.nodeName !== 'P' && node.nodeName !== 'DIV' && node.id !== 'work-content') {
+                node = node.parentNode;
+            }
+
+            if (!node || node.id === 'work-content') return;
+
+            const paragraphs = editor.querySelectorAll('p, div');
+            paragraphs.forEach(p => {
+                p.classList.remove('dim-1', 'dim-2', 'dim-3', 'dim-far', 'focus-current');
+            });
+
+            const allParagraphs = Array.from(paragraphs);
+            const currentIndex = allParagraphs.indexOf(node);
+
+            if (currentIndex === -1) return;
+
+            allParagraphs.forEach((p, i) => {
+                const distance = Math.abs(i - currentIndex);
+                if (distance === 0) {
+                    p.classList.add('focus-current');
+                } else if (distance === 1) {
+                    p.classList.add('dim-1');
+                } else if (distance === 2) {
+                    p.classList.add('dim-2');
+                } else if (distance === 3) {
+                    p.classList.add('dim-3');
+                } else {
+                    p.classList.add('dim-far');
+                }
+            });
+
+            currentFocusedParagraph = node;
+        }
+
+        function clearFocusDimming() {
+            editor.querySelectorAll('p, div').forEach(p => {
+                p.classList.remove('dim-1', 'dim-2', 'dim-3', 'dim-far', 'focus-current');
+            });
+        }
+
+        // --- Typewriter Mode ---
+        let typewriterModeEnabled = false;
+
+        function toggleTypewriterMode() {
+            typewriterModeEnabled = !typewriterModeEnabled;
+            editor.classList.toggle('typewriter-mode', typewriterModeEnabled);
+            localStorage.setItem('zen_typewriter_mode', typewriterModeEnabled);
+            updateEffectsPanelState();
+            if (typewriterModeEnabled) {
+                scrollToCursor();
+            }
+        }
+
+        function scrollToCursor() {
+            if (!typewriterModeEnabled) return;
+
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+
+            const range = selection.getRangeAt(0);
+            const rect = range.getBoundingClientRect();
+            const container = document.getElementById('zen-container');
+            if (!container) return;
+
+            const containerRect = container.getBoundingClientRect();
+            const cursorY = rect.top - containerRect.top + container.scrollTop;
+            const targetScroll = cursorY - containerRect.height / 2;
+
+            container.scrollTo({
+                top: targetScroll,
+                behavior: 'smooth'
+            });
+        }
+
+        // --- Writing Stats ---
+        let sessionStartTime = Date.now();
+        let sessionStartWords = 0;
+        let typingTimestamps = [];
+        const FLOW_THRESHOLD = 5; // chars per second minimum for flow
+        const FLOW_WINDOW = 5000; // 5 second window for flow detection
+
+        function updateSessionStats() {
+            const currentWords = countChineseChars(editor.innerText) + countEnglishWords(editor.innerText);
+            const sessionWords = currentWords - sessionStartWords;
+            const elapsedMinutes = (Date.now() - sessionStartTime) / 60000;
+
+            document.getElementById('session-words').textContent = sessionWords;
+
+            if (elapsedMinutes > 0.1) {
+                const wpm = Math.round(sessionWords / elapsedMinutes);
+                document.getElementById('session-wpm').textContent = wpm + ' 字/分';
+            }
+
+            // Flow state detection
+            detectFlowState();
+        }
+
+        function detectFlowState() {
+            const now = Date.now();
+            // Keep only timestamps from the last window
+            typingTimestamps = typingTimestamps.filter(t => now - t < FLOW_WINDOW);
+
+            if (typingTimestamps.length >= 10) {
+                const windowDuration = (now - typingTimestamps[0]) / 1000;
+                const charsInWindow = typingTimestamps.length;
+                const charsPerSecond = charsInWindow / windowDuration;
+
+                const flowIndicator = document.getElementById('flow-indicator');
+                if (charsPerSecond >= FLOW_THRESHOLD) {
+                    flowIndicator.textContent = '心流中';
+                    flowIndicator.classList.add('in-flow');
+                } else {
+                    flowIndicator.textContent = '--';
+                    flowIndicator.classList.remove('in-flow');
+                }
+            } else {
+                document.getElementById('flow-indicator').textContent = '--';
+                document.getElementById('flow-indicator').classList.remove('in-flow');
+            }
+        }
+
+        function countChineseChars(text) {
+            return (text.match(/[\u4e00-\u9fff]/g) || []).length;
+        }
+
+        function countEnglishWords(text) {
+            return (text.match(/[a-zA-Z]+/g) || []).length;
+        }
+
+        // --- Paragraph Navigation ---
+        function navigateParagraph(direction) {
+            const paragraphs = Array.from(editor.querySelectorAll('p, div:not(.zen-container):not(#work-content)'));
+            if (paragraphs.length === 0) return;
+
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+
+            let node = selection.anchorNode;
+            while (node && node.nodeName !== 'P' && node.nodeName !== 'DIV' && node.id !== 'work-content') {
+                node = node.parentNode;
+            }
+
+            if (!node || node.id === 'work-content') {
+                node = paragraphs[0];
+            }
+
+            const currentIndex = paragraphs.indexOf(node);
+            let targetIndex;
+
+            if (direction === 'up') {
+                targetIndex = Math.max(0, currentIndex - 1);
+            } else {
+                targetIndex = Math.min(paragraphs.length - 1, currentIndex + 1);
+            }
+
+            if (targetIndex !== currentIndex && targetIndex >= 0) {
+                const target = paragraphs[targetIndex];
+                const range = document.createRange();
+                range.selectNodeContents(target);
+                range.collapse(false);
+                selection.removeAllRanges();
+                selection.addRange(range);
+
+                if (focusModeEnabled) {
+                    updateFocusMode();
+                }
+                if (typewriterModeEnabled) {
+                    setTimeout(scrollToCursor, 100);
+                }
+
+                // Show navigation hint
+                showNavHint();
+            }
+        }
+
+        function showNavHint() {
+            const hint = document.getElementById('focus-nav-hint');
+            hint.classList.add('visible');
+            clearTimeout(hint.hideTimeout);
+            hint.hideTimeout = setTimeout(() => {
+                hint.classList.remove('visible');
+            }, 2000);
+        }
+
+        // --- Initialization ---
+        // Load settings
+        if (localStorage.getItem('zen_dark_mode') === 'true') document.body.classList.add('dark-mode');
+        if (localStorage.getItem('zen_effects') === 'false') {
+            effectsEnabled = false;
+        }
+
+        // Load saved background effects (multiple)
+        const savedEffects = localStorage.getItem('zen_active_effects');
+        if (savedEffects) {
+            try {
+                activeEffects = JSON.parse(savedEffects);
+                effectsEnabled = activeEffects.length > 0;
+            } catch (e) {
+                activeEffects = [];
+            }
+        }
+
+        // Load typing effect preferences
+        if (localStorage.getItem('zen_typing_animation') !== null) {
+            typingAnimationEnabled = localStorage.getItem('zen_typing_animation') === 'true';
+        }
+        if (localStorage.getItem('zen_cursor_glow') !== null) {
+            cursorGlowEnabled = localStorage.getItem('zen_cursor_glow') === 'true';
+        }
+        if (localStorage.getItem('zen_typing_ripple') !== null) {
+            typingRippleEnabled = localStorage.getItem('zen_typing_ripple') === 'true';
+        }
+
+        // Apply typing effects
+        if (typingAnimationEnabled) editor.classList.add('typing-effect');
+        if (cursorGlowEnabled) editor.classList.add('cursor-glow');
+
+        // Load focus mode and typewriter mode settings
+        if (localStorage.getItem('zen_focus_mode') === 'true') {
+            focusModeEnabled = true;
+            editor.classList.add('focus-mode');
+        }
+        if (localStorage.getItem('zen_typewriter_mode') === 'true') {
+            typewriterModeEnabled = true;
+            editor.classList.add('typewriter-mode');
+        }
+
+        // Initialize session stats
+        sessionStartWords = countChineseChars(editor.innerText) + countEnglishWords(editor.innerText);
+        setInterval(updateSessionStats, 1000);
+
+        // Load Draft
+        if (localStorage.getItem('zen_vertical_mode') === 'true') {
+            document.body.classList.add('vertical-mode');
+        }
+
+        if (currentWorkId && workContentHidden) {
+            editor.innerText = workContentHidden.value;
+            updateWordCount();
+        } else if (localStorage.getItem('zen_draft_content')) {
+            editor.innerHTML = localStorage.getItem('zen_draft_content');
+            title.value = localStorage.getItem('zen_draft_title') || '';
+            updateWordCount();
+        }
+
+        // --- User Actions ---
+        function selectType(type) {
+            currentType = type;
+            modal.classList.remove('active');
+
+            // Apply background texture
+            document.body.classList.remove('zen-bg-prose', 'zen-bg-poetry', 'zen-bg-novel');
+            document.body.classList.add('zen-bg-' + type);
+
+            updateWordCount();
+            editor.focus();
+        }
+
+        function toggleAI() {
+            aiEnabled = !aiEnabled;
+            document.getElementById('ai-toggle').style.opacity = aiEnabled ? '1' : '0.4';
+        }
+
+        function toggleVertical() {
+            document.body.classList.toggle('vertical-mode');
+            const isVertical = document.body.classList.contains('vertical-mode');
+            localStorage.setItem('zen_vertical_mode', isVertical);
+            if (isVertical) {
+                container.scrollLeft = container.scrollWidth; // Scroll to right (start of vertical text)
+            }
+        }
+
+        // --- Logic Mode Functions ---
+        function toggleViewMode() {
+            console.log('toggleViewMode called, current viewMode:', viewMode);
+
+            const editorView = document.getElementById('editor-view');
+            const logicView = document.getElementById('logic-view');
+            const iconEditor = document.getElementById('icon-editor');
+            const iconLogic = document.getElementById('icon-logic');
+
+            console.log('Elements found:', { editorView, logicView, iconEditor, iconLogic });
+
+            if (viewMode === 'editor') {
+                console.log('Switching to logic view');
+                viewMode = 'logic';
+                editorView.classList.add('hidden');
+                logicView.classList.remove('hidden');
+                iconEditor.style.display = 'block';
+                iconLogic.style.display = 'none';
+            } else {
+                console.log('Switching to editor view');
+                viewMode = 'editor';
+                editorView.classList.remove('hidden');
+                logicView.classList.add('hidden');
+                iconEditor.style.display = 'none';
+                iconLogic.style.display = 'block';
+            }
+        }
+
+        // --- Outline Generator Functions ---
+        function clearInput() {
+            document.getElementById('outline-text-input').value = '';
+            updateInputStats();
+        }
+
+        function updateInputStats() {
+            const input = document.getElementById('outline-text-input');
+            const charCount = input.value.length;
+            document.getElementById('input-char-count').textContent = charCount + ' 字符';
+        }
+
+        async function generateOutline() {
+            console.log('generateOutline called');
+            console.log('Current viewMode:', viewMode);
+            console.log('logic-view display:', document.getElementById('logic-view').style.display);
+
+            const input = document.getElementById('outline-text-input');
+            console.log('input element:', input);
+
+            const text = input.value.trim();
+            console.log('text:', text);
+
+            if (!text) {
+                alert('请先输入要分析的文本');
+                return;
+            }
+
+            const generateBtn = document.getElementById('generate-btn');
+            const loading = document.getElementById('outline-loading');
+            const outputSection = document.getElementById('outline-output-section');
+
+            console.log('elements found:', { generateBtn, loading, outputSection });
+
+            // Show loading state
+            generateBtn.disabled = true;
+            generateBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" stroke-dasharray="31.416" stroke-dashoffset="31.416"><animate attributeName="stroke-dashoffset" dur="1s" repeatCount="indefinite" values="31.416;0"/></circle></svg> 生成中...';
+            loading.style.display = 'flex';
+            outputSection.style.display = 'none';
+
+            try {
+                console.log('Making API call...');
+                const response = await fetch('/api/ai/generate_outline', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ text: text })
+                });
+
+                console.log('Response received:', response.status);
+                const result = await response.json();
+                console.log('Result:', result);
+
+                if (result.success) {
+                    console.log('Success! Rendering outline...');
+                    currentOutline = result.outline;
+                    renderOutline(result.outline);
+                    outputSection.style.display = 'block';
+                    console.log('Outline rendered and section shown');
+                } else {
+                    console.log('API returned error:', result.error);
+                    showOutlineError(result.error || '生成大纲失败');
+                }
+            } catch (error) {
+                console.error('Outline generation error:', error);
+                showOutlineError('网络错误，请稍后重试');
+            } finally {
+                // Reset UI
+                generateBtn.disabled = false;
+                generateBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg> 生成大纲';
+                loading.style.display = 'none';
+            }
+        }
+
+        function renderOutline(outline) {
+            console.log('renderOutline called with:', outline);
+            const resultDiv = document.getElementById('outline-result');
+            console.log('resultDiv element:', resultDiv);
+
+            if (!resultDiv) {
+                console.error('outline-result element not found!');
+                return;
+            }
+
+            let html = '';
+
+            html += `<div class="outline-title-display">${outline.title}</div>`;
+            console.log('Added title:', outline.title);
+
+            // Structure type
+            if (outline.structure_type) {
+                html += `<div class="outline-structure-type">${outline.structure_type}</div>`;
+            }
+
+            // Main points
+            if (outline.main_points && outline.main_points.length > 0) {
+                html += '<div class="outline-main-points">';
+                outline.main_points.forEach((point, index) => {
+                    html += `
+                        <div class="outline-point">
+                            <div class="outline-point-number">${index + 1}</div>
+                            <div class="outline-point-content">
+                                <div class="outline-point-title">${point.content}</div>
+                                ${point.details && point.details.length > 0 ?
+                                    `<div class="outline-point-details">
+                                        ${point.details.map(detail => `<div class="outline-point-detail">${detail}</div>`).join('')}
+                                    </div>` : ''
+                                }
+                            </div>
+                        </div>
+                    `;
+                });
+                html += '</div>';
+            }
+
+            // Key themes
+            if (outline.key_themes && outline.key_themes.length > 0) {
+                html += `
+                    <div class="outline-themes">
+                        <div class="outline-themes-title">关键词题</div>
+                        <div class="outline-themes-list">
+                            ${outline.key_themes.map(theme => `<span class="outline-theme-tag">${theme}</span>`).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            resultDiv.innerHTML = html;
+            console.log('HTML set to resultDiv:', html);
+            resultDiv.style.display = 'block'; // Force show
+            resultDiv.style.visibility = 'visible'; // Force visible
+        }
+
+        function showOutlineError(message) {
+            const resultDiv = document.getElementById('outline-result');
+            resultDiv.innerHTML = `<div class="outline-error">${message}</div>`;
+            document.getElementById('outline-output-section').style.display = 'block';
+        }
+
+        function copyOutline() {
+            if (!currentOutline) return;
+
+            let text = '';
+
+            if (currentOutline.title) {
+                text += `${currentOutline.title}\n\n`;
+            }
+
+            if (currentOutline.main_points) {
+                currentOutline.main_points.forEach((point, index) => {
+                    text += `${index + 1}. ${point.content}\n`;
+                    if (point.details) {
+                        point.details.forEach(detail => {
+                            text += `   • ${detail}\n`;
+                        });
+                    }
+                    text += '\n';
+                });
+            }
+
+            if (currentOutline.key_themes) {
+                text += `关键词题: ${currentOutline.key_themes.join(', ')}\n`;
+            }
+
+            navigator.clipboard.writeText(text).then(() => {
+                // Show success feedback
+                const copyBtn = event.target.closest('button');
+                const originalText = copyBtn.innerHTML;
+                copyBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg> 已复制';
+                setTimeout(() => {
+                    copyBtn.innerHTML = originalText;
+                }, 2000);
+            });
+        }
+
+        function exportOutline() {
+            if (!currentOutline) return;
+
+            const dataStr = JSON.stringify(currentOutline, null, 2);
+            const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+
+            const exportFileDefaultName = `outline-${Date.now()}.json`;
+
+            const linkElement = document.createElement('a');
+            linkElement.setAttribute('href', dataUri);
+            linkElement.setAttribute('download', exportFileDefaultName);
+            linkElement.click();
+        }
+
+        // Initialize input stats
+        const outlineInput = document.getElementById('outline-text-input');
+        if (outlineInput) outlineInput.addEventListener('input', updateInputStats);
+
+        // ---- Category Overview System ----
+        function showOverview() {
+            document.getElementById('logic-overview').style.display = 'flex';
+            document.getElementById('logic-board-view').classList.remove('active');
+            document.querySelector('.logic-controls').style.display = 'none';
+            activeCategoryId = null;
+            renderOverview();
+        }
+
+        function renderOverview() {
+            const grid = document.getElementById('category-grid');
+            // Remove all cards except the "+ add" card (last child)
+            const addCard = grid.querySelector('.category-add-card');
+            grid.innerHTML = '';
+            categories.forEach(cat => {
+                const card = document.createElement('div');
+                card.className = 'category-card';
+                card.innerHTML = `
+                    <div class="category-card-icon"></div>
+                    <div class="category-card-name">${cat.name}</div>
+                    <div class="category-card-count">${cat.nodes.length} 个节点 · ${cat.connections.length} 条链</div>
+                    <button class="category-card-delete" onclick="deleteCategory(event, '${cat.id}')" title="删除">×</button>
+                `;
+                card.ondblclick = () => enterCategory(cat.id);
+                card.title = '双击进入';
+                grid.appendChild(card);
+            });
+            grid.appendChild(addCard);
+        }
+
+        function addCategory() {
+            const name = prompt('分类名称：', '新分类 ' + (categories.length + 1));
+            if (!name) return;
+            const cat = { id: 'cat-' + Date.now(), name, nodes: [], connections: [] };
+            categories.push(cat);
+            renderOverview();
+            enterCategory(cat.id);
+            triggerLogicAutoSave();
+        }
+
+        function deleteCategory(e, catId) {
+            e.stopPropagation();
+            if (!confirm('确定删除此分类？')) return;
+            categories = categories.filter(c => c.id !== catId);
+            renderOverview();
+            triggerLogicAutoSave();
+        }
+
+        function enterCategory(catId) {
+            const cat = categories.find(c => c.id === catId);
+            if (!cat) return;
+            activeCategoryId = catId;
+            // Swap active state to this category's data
+            nodes = cat.nodes;
+            connections = cat.connections;
+
+            document.getElementById('logic-overview').style.display = 'none';
+            document.getElementById('logic-board-view').classList.add('active');
+            document.getElementById('board-title-label').textContent = cat.name;
+            document.querySelector('.logic-controls').style.display = 'flex';
+
+            // Clear and re-render all nodes for this board
+            const canvas = document.getElementById('logic-canvas');
+            canvas.innerHTML = '';
+            nodes.forEach(n => renderNode(n));
+            updateArrows();
+        }
+
+        function exitCategory(andSave = true) {
+            if (activeCategoryId !== null) {
+                const cat = categories.find(c => c.id === activeCategoryId);
+                if (cat && andSave) {
+                    // nodes/connections are already referenced, so data is live
+                }
+            }
+            clearLinkSelection();
+            showOverview();
+        }
+
+        function addLogicNode(shape = 'circle', x = 100, y = 100, topic = '', text = '') {
+            if (activeCategoryId === null) return; // Must be inside a board
+            const id = 'node-' + Date.now();
+            const node = { id, x, y, topic, text, shape };
+            nodes.push(node);
+            renderNode(node);
+            triggerLogicAutoSave();
+            return node;
+        }
+
+        // --- Logic Canvas Interaction ---
+        const logicCanvas = document.getElementById('logic-canvas');
+        if (logicCanvas) {
+            logicCanvas.addEventListener('mousedown', (e) => {
+                if (e.target.id === 'logic-canvas') {
+                    clearLinkSelection();
+                }
+            });
+        }
+
+        function toggleLineTool() {
+            isLineToolActive = !isLineToolActive;
+            const btn = document.getElementById('btn-line-tool');
+            if (isLineToolActive) {
+                btn.classList.add('active');
+                document.getElementById('logic-view').style.cursor = 'copy';
+            } else {
+                btn.classList.remove('active');
+                document.getElementById('logic-view').style.cursor = 'crosshair';
+                clearLinkSelection();
+            }
+        }
+
+        function clearLinkSelection() {
+            if (selectedNodeForLink) {
+                const el = document.getElementById(selectedNodeForLink.id).querySelector('.node-topic-circle');
+                el.classList.remove('selected-for-link');
+                selectedNodeForLink = null;
+            }
+        }
+
+        function handleNodeClick(node, e) {
+            if (!isLineToolActive) return;
+
+            // Prevent dragging if just clicking for link
+            e.stopPropagation();
+
+            const circleEl = document.getElementById(node.id).querySelector('.node-topic-circle');
+
+            if (!selectedNodeForLink) {
+                // Select first node
+                selectedNodeForLink = node;
+                circleEl.classList.add('selected-for-link');
+            } else if (selectedNodeForLink.id === node.id) {
+                // Deselect if same node
+                clearLinkSelection();
+            } else {
+                // Connect to second node
+                addConnection(selectedNodeForLink.id, node.id);
+                clearLinkSelection();
+            }
+        }
+
+        function renderNode(node) {
+            const canvas = document.getElementById('logic-canvas');
+            const div = document.createElement('div');
+            div.className = 'logic-node shape-' + (node.shape || 'circle');
+            div.id = node.id;
+            div.style.left = node.x + 'px';
+            div.style.top = node.y + 'px';
+
+            // 1. Topic Circle/Square
+            const circle = document.createElement('div');
+            circle.className = 'node-topic-circle';
+            circle.onclick = (e) => handleNodeClick(node, e);
+
+            const topicInput = document.createElement('input');
+            topicInput.className = 'node-topic-input';
+            topicInput.placeholder = '主题';
+            topicInput.value = node.topic || '';
+            topicInput.addEventListener('input', (e) => {
+                node.topic = e.target.value;
+                triggerLogicAutoSave();
+            });
+            circle.appendChild(topicInput);
+
+            // Link Handle
+            const handle = document.createElement('div');
+            handle.className = 'node-link-handle';
+            handle.title = '拖拽连接';
+            circle.appendChild(handle);
+
+            // 2. Content Label Below
+            const label = document.createElement('div');
+            label.className = 'node-content-label';
+
+            const contentInput = document.createElement('textarea');
+            contentInput.className = 'node-content-input';
+            contentInput.value = node.text || '';
+            contentInput.rows = 1;
+            contentInput.placeholder = '添加描述...';
+            contentInput.addEventListener('input', (e) => {
+                node.text = e.target.value;
+                e.target.style.height = 'auto';
+                e.target.style.height = e.target.scrollHeight + 'px';
+                triggerLogicAutoSave();
+            });
+            label.appendChild(contentInput);
+
+            div.appendChild(circle);
+            div.appendChild(label);
+            canvas.appendChild(div);
+
+            // Deletion
+            div.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                if (confirm('删除此节点？')) {
+                    nodes = nodes.filter(n => n.id !== node.id);
+                    connections = connections.filter(c => c.from !== node.id && c.to !== node.id);
+                    div.remove();
+                    updateArrows();
+                    triggerLogicAutoSave();
+                }
+            });
+
+            // Dragging
+            div.addEventListener('mousedown', (e) => {
+                if (e.target === topicInput || e.target === contentInput || e.target === handle) return;
+                draggedNode = { node, el: div };
+                div.classList.add('dragging');
+                const rect = div.getBoundingClientRect();
+                if (rect) {
+                    dragOffset.x = e.clientX - rect.left;
+                    dragOffset.y = e.clientY - rect.top;
+                }
+                div.style.zIndex = 100;
+            });
+
+            // Connection Start
+            handle.addEventListener('mousedown', (e) => {
+                e.stopPropagation();
+                startConnectionDrag(node, e);
+            });
+        }
+
+        function startConnectionDrag(node, e) {
+            const svg = document.getElementById('logic-svg');
+            const center = getNodeCenter(node);
+
+            const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            line.setAttribute('class', 'connection-arrow drag-preview');
+            line.setAttribute('d', `M ${center.x} ${center.y} L ${center.x} ${center.y}`);
+            svg.appendChild(line);
+
+            activeConnectionDrag = { fromNode: node, lineEl: line };
+        }
+
+        function getNodeCenter(node) {
+            // node.x/y is container top-left. Circle is centered at (container.width/2, Circle.height/2)
+            // Container width is 140px. Circle height is 50px (topic).
+            return {
+                x: node.x + 70,
+                y: node.y + (node.shape === 'square' ? 22.5 : 25)
+            };
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            const canvas = document.getElementById('logic-canvas');
+            if (!canvas) return;
+            const canvasRect = canvas.getBoundingClientRect();
+            if (!canvasRect) return;
+            const cx = e.clientX - canvasRect.left;
+            const cy = e.clientY - canvasRect.top;
+
+            if (draggedNode) {
+                let nx = cx - dragOffset.x;
+                let ny = cy - dragOffset.y;
+                draggedNode.el.style.left = nx + 'px';
+                draggedNode.el.style.top = ny + 'px';
+                draggedNode.node.x = nx;
+                draggedNode.node.y = ny;
+                updateArrows();
+            }
+
+            if (activeConnectionDrag) {
+                const start = getNodeCenter(activeConnectionDrag.fromNode);
+
+                // Draw a simple path for drag preview
+                const midX = (start.x + cx) / 2;
+                const midY = (start.y + cy) / 2;
+                // Add a small offset for the curve
+                const controlX = midX;
+                const controlY = Math.min(start.y, cy) - 20;
+
+                activeConnectionDrag.lineEl.setAttribute('d', `M ${start.x} ${start.y} Q ${controlX} ${controlY} ${cx} ${cy}`);
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (draggedNode) {
+                draggedNode.el.classList.remove('dragging');
+                draggedNode.el.style.zIndex = 10;
+                draggedNode = null;
+                triggerLogicAutoSave();
+            }
+
+            if (activeConnectionDrag) {
+                const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+                const nodeEl = targetEl ? targetEl.closest('.logic-node') : null;
+
+                if (nodeEl && nodeEl.id !== activeConnectionDrag.fromNode.id) {
+                    addConnection(activeConnectionDrag.fromNode.id, nodeEl.id);
+                }
+
+                activeConnectionDrag.lineEl.remove();
+                activeConnectionDrag = null;
+            }
+        });
+
+
+        function addConnection(fromId, toId) {
+            if (connections.some(c => c.from === fromId && c.to === toId)) return;
+            connections.push({ from: fromId, to: toId });
+            updateArrows();
+        }
+
+        function updateArrows() {
+            const svg = document.getElementById('logic-svg');
+            const labelsLayer = document.getElementById('logic-labels-layer');
+            svg.querySelectorAll('.connection-arrow').forEach(e => e.remove());
+            labelsLayer.innerHTML = '';
+
+            connections.forEach(conn => {
+                const fromNode = nodes.find(n => n.id === conn.from);
+                const toNode = nodes.find(n => n.id === conn.to);
+                if (fromNode && toNode) {
+                    const start = getNodeCenter(fromNode);
+                    const end = getNodeCenter(toNode);
+
+                    const angle = Math.atan2(end.y - start.y, end.x - start.x);
+                    const sx = start.x + Math.cos(angle) * 30;
+                    const sy = start.y + Math.sin(angle) * 30;
+                    const ex = end.x - Math.cos(angle) * 35;
+                    const ey = end.y - Math.sin(angle) * 35;
+
+                    // Calculate Quadratic Bezier Curve
+                    // Control point is mid-point offset vertically or horizontally
+                    const dx = ex - sx;
+                    const dy = ey - sy;
+                    const midX = (sx + ex) / 2;
+                    const midY = (sy + ey) / 2;
+
+                    // Subtle curve: offset control point perpendicular to the line
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    const offset = Math.min(dist * 0.2, 30); // Max offset 30px
+                    const nx = -dy / dist;
+                    const ny = dx / dist;
+                    const cpX = midX + nx * offset;
+                    const cpY = midY + ny * offset;
+
+                    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    arrow.setAttribute('class', 'connection-arrow');
+                    arrow.setAttribute('d', `M ${sx} ${sy} Q ${cpX} ${cpY} ${ex} ${ey}`);
+
+                    arrow.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        connections = connections.filter(c => c !== conn);
+                        updateArrows();
+                    });
+                    svg.appendChild(arrow);
+
+                    // Add Label at the curve's midpoint
+                    // Point at t=0.5 on Quadratic Bezier: P = (1-t)^2*P0 + 2(1-t)t*P1 + t^2*P2
+                    const t = 0.5;
+                    const lX = Math.pow(1 - t, 2) * sx + 2 * (1 - t) * t * cpX + Math.pow(t, 2) * ex;
+                    const lY = Math.pow(1 - t, 2) * sy + 2 * (1 - t) * t * cpY + Math.pow(t, 2) * ey;
+
+                    const labelContainer = document.createElement('div');
+                    labelContainer.className = 'connection-label-container';
+                    labelContainer.style.left = lX + 'px';
+                    labelContainer.style.top = lY + 'px';
+                    labelContainer.style.pointerEvents = 'auto';
+
+                    const input = document.createElement('input');
+                    input.className = 'connection-label-input';
+                    input.value = conn.label || '';
+                    input.placeholder = '链接...';
+                    input.addEventListener('input', (e) => {
+                        conn.label = e.target.value;
+                        triggerLogicAutoSave();
+                    });
+
+                    labelContainer.appendChild(input);
+                    labelsLayer.appendChild(labelContainer);
+                }
+            });
+            triggerLogicAutoSave();
+        }
+
+        function loadLogicChainData() {
+            {% if current_work and current_work.logic_chain_data %}
+            try {
+                const data = {{ current_work.logic_chain_data | tojson
+            }};
+        if (data.categories && Array.isArray(data.categories)) {
+            categories = data.categories;
+        } else if (data.nodes) {
+            categories = [{
+                id: 'cat-default',
+                name: '默认分析',
+                nodes: data.nodes || [],
+                connections: data.connections || []
+            }];
+        }
+            } catch (e) {
+            console.error('Failed to load logic chain data:', e);
+        }
+        {% else %}
+        const localLogicData = localStorage.getItem('zen_draft_logic_data');
+        if (localLogicData) {
+            try {
+                categories = JSON.parse(localLogicData);
+            } catch (e) { }
+        }
+        {% endif %}
+        }
+
+        // --- Core: Input Handling ---
+        let typeTimer;
+        let flowTimer;
+        let lastInputLength = 0;
+
+        editor.addEventListener('input', (e) => {
+            updateWordCount();
+            updateSessionStats();
+
+            const currentLength = editor.innerText.length;
+            if (currentLength > lastInputLength) {
+                // Track typing for flow detection
+                typingTimestamps.push(Date.now());
+
+                // Ripple effect (if enabled)
+                if (typingRippleEnabled) {
+                    createTypingRipple(e);
+                }
+
+                // Background pulse
+                document.body.classList.add('typing-pulse');
+                setTimeout(() => document.body.classList.remove('typing-pulse'), 300);
+
+                // Character animation for newly typed content
+                if (typingAnimationEnabled) {
+                    animateNewContent();
+                }
+            }
+            lastInputLength = currentLength;
+
+            // Focus mode update
+            if (focusModeEnabled) {
+                updateFocusMode();
+            }
+
+            // Sand Flow logic
+            isFlowing = true;
+            clearTimeout(flowTimer);
+            flowTimer = setTimeout(() => { isFlowing = false; }, 2000);
+
+            // Auto Save
+            localStorage.setItem('zen_draft_content', editor.innerHTML);
+
+            // Always Auto Save to Database (even for new drafts, creates them on the fly)
+            if (window.textAutoSaveTimer) clearTimeout(window.textAutoSaveTimer);
+            window.textAutoSaveTimer = setTimeout(() => saveWork(true), 2000);
+
+            // AI Autocomplete Debounce
+            clearTimeout(typeTimer);
+            removeGhost();
+            if (aiEnabled) {
+                typeTimer = setTimeout(fetchSuggestion, 600);
+            }
+
+            // Auto-scroll to follow cursor (for typewriter mode)
+            if (typewriterModeEnabled) {
+                scrollToCursor();
+            }
+        });
+
+        // Create ripple effect at cursor position
+        function createTypingRipple(e) {
+            const ripple = document.createElement('div');
+            ripple.className = 'typing-ripple';
+            const selection = window.getSelection();
+            if (selection.rangeCount > 0) {
+                const range = selection.getRangeAt(0);
+                const rect = range.getBoundingClientRect();
+                if (rect) {
+                    ripple.style.left = (rect.left + rect.width / 2) + 'px';
+                    ripple.style.top = rect.top + 'px';
+                }
+            }
+            document.body.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 600);
+        }
+
+        // Animate newly added content
+        function animateNewContent() {
+            const lastChild = editor.lastChild;
+            if (!lastChild) return;
+
+            // If it's a paragraph or div, animate the whole thing
+            if (lastChild.nodeName === 'P' || lastChild.nodeName === 'DIV') {
+                lastChild.classList.add('paragraph-animate');
+                // Also animate any <br> tags that were just created
+                const breaks = lastChild.querySelectorAll('br');
+                breaks.forEach((br, i) => {
+                    setTimeout(() => {
+                        br.classList.add('char-animate');
+                    }, i * 30);
+                });
+                setTimeout(() => lastChild.classList.remove('paragraph-animate'), 400);
+            }
+        }
+
+
+        editor.addEventListener('keydown', (e) => {
+            // Tab to accept suggestion
+            if (e.key === 'Tab' && suggestion) {
+                e.preventDefault();
+                acceptSuggestion();
+                return;
+            }
+            // Clear suggestion on navigation or backspace
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Escape', 'Backspace'].includes(e.key)) {
+                removeGhost();
+            }
+
+            // Paragraph navigation with arrow keys (when focus mode is enabled)
+            if (focusModeEnabled) {
+                if (e.key === 'ArrowUp' && e.altKey) {
+                    e.preventDefault();
+                    navigateParagraph('up');
+                    return;
+                }
+                if (e.key === 'ArrowDown' && e.altKey) {
+                    e.preventDefault();
+                    navigateParagraph('down');
+                    return;
+                }
+            }
+
+            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                e.preventDefault();
+                saveWork();
+            }
+        });
+
+        title.addEventListener('input', () => {
+            localStorage.setItem('zen_draft_title', title.value);
+            if (window.textAutoSaveTimer) clearTimeout(window.textAutoSaveTimer);
+            window.textAutoSaveTimer = setTimeout(() => saveWork(true), 2000);
+        });
+
+
+        // --- Instagram Export ---
+        let selectedInstaTemplate = 'inky';
+        const instaTemplates = {
+            inky: {
+                bg: '#1a1a1a',
+                text: '#f5f5f5',
+                font: "'Noto Serif SC', serif",
+                padding: 40,
+                effect: 'none',
+                name: '墨黑'
+            },
+            paper: {
+                bg: '#f5f0e6',
+                text: '#4a4a4a',
+                font: "'Noto Serif SC', serif",
+                padding: 40,
+                effect: 'grain',
+                name: '纸纹'
+            },
+            white: {
+                bg: '#ffffff',
+                text: '#2c2c2c',
+                font: "-apple-system, BlinkMacSystemFont, sans-serif",
+                padding: 40,
+                effect: 'none',
+                name: '简约'
+            },
+            dusk: {
+                bg: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)',
+                text: '#f0e6d3',
+                font: "'Noto Serif SC', serif",
+                padding: 40,
+                effect: 'glow',
+                name: '暮光'
+            },
+            xuan: {
+                bg: '#f8f4eb',
+                text: '#3a3a3a',
+                font: "'Noto Serif SC', serif",
+                padding: 40,
+                effect: 'ink',
+                name: '宣纸'
+            },
+            starry: {
+                bg: 'linear-gradient(180deg, #0c0c1a 0%, #1a1a3e 50%, #0f0f2a 100%)',
+                text: '#e8e4f0',
+                font: "'Noto Serif SC', serif",
+                padding: 40,
+                effect: 'stars',
+                name: '星空'
+            },
+            autumn: {
+                bg: 'linear-gradient(135deg, #2d1f1a 0%, #3d281e 50%, #2a1a10 100%)',
+                text: '#f0d8c0',
+                font: "'Noto Serif SC', serif",
+                padding: 40,
+                effect: 'leaves',
+                name: '秋叶'
+            },
+            rain: {
+                bg: 'linear-gradient(180deg, #1a1d21 0%, #0d1015 100%)',
+                text: '#c8d4e0',
+                font: "'Noto Serif SC', serif",
+                padding: 40,
+                effect: 'rain',
+                name: '雨夜'
+            }
+        };
+
+        function openInstagramExport() {
+            document.getElementById('insta-export-modal').classList.add('active');
+            previewInstagram();
+        }
+
+        function closeInstagramExport() {
+            document.getElementById('insta-export-modal').classList.remove('active');
+        }
+
+        function selectInstaTemplate(template) {
+            selectedInstaTemplate = template;
+            document.querySelectorAll('.insta-template').forEach(t => {
+                t.classList.toggle('active', t.dataset.template === template);
+            });
+        }
+
+        function wrapText(ctx, text, maxWidth) {
+            if (!text || text.length === 0) return [''];
+            
+            const chars = text.split('');
+            const lines = [];
+            let currentLine = '';
+            
+            for (let i = 0; i < chars.length; i++) {
+                const char = chars[i];
+                const testLine = currentLine + char;
+                const metrics = ctx.measureText(testLine);
+                
+                if (metrics.width > maxWidth && currentLine.length > 0) {
+                    // Try to break at punctuation first
+                    const lastPunctIdx = currentLine.search(/[，。、！？；：""''（）【】《》…—]$/);
+                    if (lastPunctIdx > 0 && lastPunctIdx < currentLine.length - 1) {
+                        // Break after punctuation
+                        lines.push(currentLine.slice(0, lastPunctIdx + 1));
+                        currentLine = currentLine.slice(lastPunctIdx + 1) + char;
+                    } else {
+                        // Break at current position
+                        lines.push(currentLine);
+                        currentLine = char;
+                    }
+                } else {
+                    currentLine = testLine;
+                }
+            }
+            
+            if (currentLine.length > 0) {
+                lines.push(currentLine);
+            }
+            
+            return lines.length > 0 ? lines : [''];
+        }
+
+        function getInstagramPages() {
+            const content = editor.innerText.trim();
+            const splitMethod = document.getElementById('insta-split-method').value;
+            const template = instaTemplates[selectedInstaTemplate];
+            const fontSizeOption = document.getElementById('insta-font-size').value;
+            const sizeOption = document.getElementById('insta-size').value;
+            const showTitle = document.getElementById('insta-show-title').value;
+
+            const fontSizes = { small: 32, medium: 42, large: 52 };
+            const fontSize = fontSizes[fontSizeOption];
+            const lineHeight = fontSize * 1.8;
+            const imgHeight = sizeOption === 'square' ? 1080 : 1350;
+            const sidePadding = template.padding > 60 ? template.padding : 80;
+            const maxWidth = (sizeOption === 'square' ? 1080 : 1080) - sidePadding * 2;
+
+            let topPad = template.padding < 80 ? 80 : template.padding;
+            let startY = topPad;
+            if (showTitle !== 'none') {
+                startY += fontSize * 2.5 + fontSize * 0.8;
+            }
+            const bottomPadding = 80;
+            const maxY = imgHeight - bottomPadding;
+            const maxLinesPerPage = Math.floor((maxY - startY) / lineHeight);
+
+            const measureCanvas = document.createElement('canvas');
+            const mockCtx = measureCanvas.getContext('2d');
+            mockCtx.font = `${fontSize}px ${template.font}`;
+
+            const rawParagraphs = content.split(/\n\n+/);
+            let paragraphs = rawParagraphs.map(p => p.replace(/\n+/g, '\n').trim()).filter(p => p.length > 0);
+
+            if (paragraphs.length <= 1 && content.includes('\n')) {
+                paragraphs = content.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+            }
+
+            let pages = [];
+
+            if (splitMethod === 'paragraph') {
+                let currentPageParas = [];
+                let currentLineCount = 0;
+
+                paragraphs.forEach(para => {
+                    const wrappedLines = wrapText(mockCtx, para, maxWidth);
+                    const paraLineCount = wrappedLines.length;
+
+                    if (paraLineCount > maxLinesPerPage) {
+                        let startLine = 0;
+
+                        while (startLine < wrappedLines.length) {
+                            const availableLines = maxLinesPerPage - currentLineCount;
+
+                            if (availableLines === 0) {
+                                pages.push(currentPageParas.join('\n\n'));
+                                currentPageParas = [];
+                                currentLineCount = 0;
+                                continue;
+                            }
+
+                            const chunkLines = wrappedLines.slice(startLine, startLine + availableLines);
+                            currentPageParas.push(chunkLines.join('\n'));
+                            currentLineCount += chunkLines.length;
+                            startLine += chunkLines.length;
+
+                            if (currentLineCount === maxLinesPerPage) {
+                                pages.push(currentPageParas.join('\n\n'));
+                                currentPageParas = [];
+                                currentLineCount = 0;
+                            }
+                        }
+                    } else {
+                        if (currentLineCount + paraLineCount > maxLinesPerPage && currentLineCount > 0) {
+                            pages.push(currentPageParas.join('\n\n'));
+                            currentPageParas = [];
+                            currentLineCount = 0;
+                        }
+
+                        currentPageParas.push(para);
+                        currentLineCount += paraLineCount;
+                    }
+                });
+
+                if (currentPageParas.length > 0) {
+                    pages.push(currentPageParas.join('\n\n'));
+                }
+            } else {
+                let currentPageLines = [];
+                let currentLineCount = 0;
+
+                let allLines = content.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+
+                allLines.forEach(line => {
+                    const wrappedLines = wrapText(mockCtx, line, maxWidth);
+                    let startLine = 0;
+
+                    while (startLine < wrappedLines.length) {
+                        const availableLines = maxLinesPerPage - currentLineCount;
+
+                        if (availableLines === 0) {
+                            pages.push(currentPageLines.join('\n'));
+                            currentPageLines = [];
+                            currentLineCount = 0;
+                            continue;
+                        }
+
+                        const chunkLines = wrappedLines.slice(startLine, startLine + availableLines);
+                        currentPageLines.push(chunkLines.join('\n'));
+                        currentLineCount += chunkLines.length;
+                        startLine += chunkLines.length;
+
+                        if (currentLineCount === maxLinesPerPage) {
+                            pages.push(currentPageLines.join('\n'));
+                            currentPageLines = [];
+                            currentLineCount = 0;
+                        }
+                    }
+                });
+
+                if (currentPageLines.length > 0) {
+                    pages.push(currentPageLines.join('\n'));
+                }
+            }
+
+            const caption = document.getElementById('insta-caption').value.trim();
+            if (caption) {
+                pages.push(caption);
+            }
+
+            return pages;
+        }
+
+        function previewInstagram() {
+            const pages = getInstagramPages();
+            const preview = document.getElementById('insta-preview');
+            const pageCount = document.getElementById('insta-page-count');
+            pageCount.textContent = pages.length;
+
+            preview.innerHTML = '';
+
+            pages.forEach((page, index) => {
+                const item = document.createElement('div');
+                item.className = 'insta-preview-item';
+                item.style.background = instaTemplates[selectedInstaTemplate].bg;
+                item.style.color = instaTemplates[selectedInstaTemplate].text;
+                item.style.fontFamily = instaTemplates[selectedInstaTemplate].font;
+
+                // Truncate text for preview
+                const lines = page.split('\n').slice(0, 5);
+                const truncatedText = lines.join('\n');
+                item.innerHTML = `
+                    <div style="white-space: pre-wrap; line-height: 1.6; overflow: hidden;">${truncatedText}${page.split('\n').length > 5 ? '...' : ''}</div>
+                    <span class="page-num">${index + 1}/${pages.length}</span>
+                `;
+
+                preview.appendChild(item);
+            });
+
+            // Update download button
+            const downloadBtn = document.getElementById('insta-download-btn');
+            downloadBtn.disabled = pages.length === 0;
+            downloadBtn.textContent = pages.length > 0 ? `下载 ${pages.length} 张图片` : '无内容';
+        }
+
+        async function downloadInstagram() {
+            const pages = getInstagramPages();
+            if (pages.length === 0) {
+                alert('没有内容可导出');
+                return;
+            }
+
+            const template = instaTemplates[selectedInstaTemplate];
+            const sizeOption = document.getElementById('insta-size').value;
+            const fontSizeOption = document.getElementById('insta-font-size').value;
+            const showTitle = document.getElementById('insta-show-title').value;
+            const titleText = title.value || '无题';
+
+            // Image dimensions
+            const imgWidth = sizeOption === 'square' ? 1080 : 1080;
+            const imgHeight = sizeOption === 'square' ? 1080 : 1350;
+
+            // Font sizes
+            const fontSizes = { small: 32, medium: 42, large: 52 };
+            const fontSize = fontSizes[fontSizeOption];
+            const lineHeight = fontSize * 1.8;
+
+            // Show loading message
+            const downloadBtn = document.getElementById('insta-download-btn');
+            const originalText = downloadBtn.textContent;
+            downloadBtn.textContent = '正在生成...';
+            downloadBtn.disabled = true;
+
+            // Generate and download each image with delay
+            for (let i = 0; i < pages.length; i++) {
+                const page = pages[i];
+
+                // Create canvas for this image
+                const canvas = document.createElement('canvas');
+                canvas.width = imgWidth;
+                canvas.height = imgHeight;
+                const ctx = canvas.getContext('2d');
+
+                // Draw background
+                if (template.bg.startsWith('linear-gradient')) {
+                    const gradient = ctx.createLinearGradient(0, 0, imgWidth, imgHeight);
+                    gradient.addColorStop(0, '#1a1a2e');
+                    gradient.addColorStop(1, '#16213e');
+                    ctx.fillStyle = gradient;
+                } else {
+                    ctx.fillStyle = template.bg;
+                }
+                ctx.fillRect(0, 0, imgWidth, imgHeight);
+
+                // Draw title if needed
+                // ensure breathing space: minimum top padding
+                let topPad = template.padding;
+                if (topPad < 80) topPad = 80;
+                let startY = topPad;
+                if (showTitle === 'all' || (showTitle === 'first' && i === 0)) {
+                    ctx.fillStyle = template.text;
+                    ctx.font = `bold ${fontSize * 1.2}px ${template.font}`;
+                    ctx.textAlign = 'center';
+                    ctx.fillText(titleText, imgWidth / 2, startY + fontSize);
+                    startY += fontSize * 2.5;
+                }
+
+                // Add a bit of breathing after title
+                startY += fontSize * 0.8;
+
+                // Draw text with automatic line wrapping
+                ctx.fillStyle = template.text;
+                ctx.font = `${fontSize}px ${template.font}`;
+                ctx.textAlign = 'center';
+
+                // Calculate max width for text (leaving padding on both sides)
+                const sidePadding = template.padding > 60 ? template.padding : 80;
+                const maxWidth = imgWidth - sidePadding * 2;
+
+                const paragraphLines = page.split('\n');
+                let y = startY;
+                const bottomPadding = 80;
+                const maxY = imgHeight - bottomPadding;
+
+                for (let idx = 0; idx < paragraphLines.length; idx++) {
+                    const para = paragraphLines[idx];
+                    if (!para.trim()) continue;
+                    
+                    // Wrap text to fit within maxWidth
+                    const wrappedLines = wrapText(ctx, para, maxWidth);
+                    
+                    for (let wIdx = 0; wIdx < wrappedLines.length; wIdx++) {
+                        if (y > maxY) break;
+                        ctx.fillText(wrappedLines[wIdx], imgWidth / 2, y);
+                        y += lineHeight;
+                    }
+                }
+
+                // Add page number
+                ctx.font = '20px sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillStyle = template.text + '80';
+                ctx.fillText(`${i + 1}/${pages.length}`, imgWidth - 30, imgHeight - 30);
+
+                // Download this image
+                const link = document.createElement('a');
+                link.download = `instagram-${String(i + 1).padStart(2, '0')}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+
+                // Small delay between downloads
+                if (i < pages.length - 1) {
+                    await new Promise(r => setTimeout(r, 400));
+                }
+            }
+
+            // Restore button
+            downloadBtn.textContent = originalText;
+            downloadBtn.disabled = false;
+            closeInstagramExport();
+        }
+
+
+        // --- Feature: AI Autocomplete ---
+        async function fetchSuggestion() {
+            const text = editor.innerText;
+            if (!text || text.length < 5) return;
+
+            // Show loading indicator?
+
+            try {
+                const response = await fetch('/api/ai/autocomplete', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        context: text.slice(-500),
+                        work_type: currentType
+                    })
+                });
+                const data = await response.json();
+                if (data.suggestion) {
+                    suggestion = data.suggestion;
+                    showGhost(suggestion);
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function showGhost(text) {
+            removeGhost();
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+
+            const range = selection.getRangeAt(0);
+            // Only show if caret is at end of text node or line? 
+            // Better: Insert span
+
+            const ghostSpan = document.createElement('span');
+            ghostSpan.className = 'ghost-text';
+            ghostSpan.innerText = text;
+            ghostSpan.dataset.value = text;
+
+            range.insertNode(ghostSpan);
+
+            // Move caret back *before* ghost
+            // range.setStartBefore(ghostSpan);
+            // range.collapse(true);
+            // selection.removeAllRanges();
+            // selection.addRange(range);
+        }
+
+        function removeGhost() {
+            const ghosts = editor.querySelectorAll('.ghost-text');
+            if (ghosts.length > 0) {
+                ghosts.forEach(g => g.remove());
+                suggestion = '';
+            }
+        }
+
+        function toggleSwitcher() {
+            document.getElementById('switcher-menu').classList.toggle('active');
+        }
+
+        window.addEventListener('click', (e) => {
+            if (!e.target.closest('.switcher-container')) {
+                document.getElementById('switcher-menu').classList.remove('active');
+            }
+        });
+
+        function switchWork(val) {
+            if (val === 'new') {
+                if (currentWorkId || editor.innerText.trim().length > 0) {
+                    if (confirm('是否开启新草稿？当前内容可能会丢失。')) {
+                        localStorage.removeItem('zen_draft_content');
+                        localStorage.removeItem('zen_draft_title');
+                        window.location.href = "{{ url_for('zen_mode') }}";
+                    }
+                } else {
+                    localStorage.removeItem('zen_draft_content');
+                    localStorage.removeItem('zen_draft_title');
+                    window.location.href = "{{ url_for('zen_mode') }}";
+                }
+            } else {
+                if (val === currentWorkId) return;
+                window.location.href = "{{ url_for('zen_mode') }}?id=" + val;
+            }
+        }
+
+        function showToast(msg = '已保存') {
+            const toast = document.getElementById('zen-toast');
+            toast.innerText = msg;
+            toast.classList.add('active');
+            setTimeout(() => toast.classList.remove('active'), 2000);
+        }
+
+        function acceptSuggestion() {
+            const ghost = editor.querySelector('.ghost-text');
+            if (ghost) {
+                const text = ghost.innerText;
+                ghost.remove();
+                // Use insertText but also trigger a proper input event
+                document.execCommand('insertText', false, text);
+                suggestion = '';
+                updateWordCount();
+                // Save immediately after accepting
+                localStorage.setItem('zen_draft_content', editor.innerHTML);
+            }
+        }
+
+        // --- Utilities ---
+        function updateWordCount() {
+            const text = editor.innerText;
+            const cn = (text.match(/[\u4e00-\u9fa5]/g) || []).length;
+            const en = (text.match(/[a-zA-Z0-9]+/g) || []).length;
+            document.getElementById('word-count').innerText = `${cn + en} 字 | ${currentType}`;
+        }
+
+        function toggleTheme() {
+            document.body.classList.toggle('dark-mode');
+            localStorage.setItem('zen_dark_mode', document.body.classList.contains('dark-mode'));
+        }
+
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen();
+            }
+        }
+
+        let logicAutoSaveTimer = null;
+        function triggerLogicAutoSave() {
+            if (logicAutoSaveTimer) clearTimeout(logicAutoSaveTimer);
+            logicAutoSaveTimer = setTimeout(() => {
+                if (currentWorkId) {
+                    saveWork(true);
+                } else {
+                    localStorage.setItem('zen_draft_logic_data', JSON.stringify(categories));
+                }
+            }, 1000);
+        }
+
+        async function saveWork(silent = false) {
+            const content = editor.innerText;
+            const titleVal = title.value || '无题';
+
+            if (!content.trim() && (!categories || categories.length === 0)) {
+                if (!silent) alert('内容为空');
+                return;
+            }
+
+            const writingDateHidden = document.getElementById('work-writing-date');
+            const writingDateInput = document.getElementById('writing-date');
+            const writingDate = writingDateHidden ? writingDateHidden.value : (writingDateInput ? writingDateInput.value : '');
+            
+            const payload = {
+                title: titleVal,
+                content: content,
+                type: currentType === 'poetry' ? '诗歌' : (currentType === 'novel' ? '小说' : '散文'),
+                logic_chain_data: {
+                    categories: categories
+                },
+                writing_date: writingDate
+            };
+
+            if (currentWorkId) {
+                payload.id = currentWorkId;
+            }
+
+            try {
+                // If existing id, use edit_work endpoint if available, or universal endpoint
+                // For simplicity, let's update app.py/save logic or use existing batch-upload with ID
+                const response = await fetch('/api/works/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    const resData = await response.json();
+                    if (resData.status === 'ok') {
+                        if (!currentWorkId) {
+                            if (!silent) window.location.href = "{{ url_for('zen_mode') }}?id=" + resData.id;
+                            else {
+                                currentWorkId = resData.id;
+                                if (document.getElementById('work-id-hidden')) document.getElementById('work-id-hidden').value = currentWorkId;
+                            }
+                        } else {
+                            if (!silent) showToast();
+                        }
+                    } else if (!silent) showToast('保存失败');
+                } else if (!silent) showToast('网络错误');
+            } catch (e) { if (!silent) showToast('保存出错'); }
+        }
+    </script>
+</body>
+
+</html>

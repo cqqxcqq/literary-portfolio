@@ -1,0 +1,1322 @@
+{% extends "base.html" %}
+{% block title %}AI 研习室{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">AI 研习室</h2>
+        <p class="page-desc">全景视角的文学分析与风格探索</p>
+    </div>
+</div>
+
+<div class="ai-dashboard">
+    <div class="ai-tabs">
+        <button class="ai-tab active" onclick="switchTab('fingerprint', this)">风格指纹</button>
+        <button class="ai-tab" onclick="switchTab('coordinates', this)">文学坐标</button>
+        <button class="ai-tab" onclick="switchTab('evolution', this)">进步轨迹</button>
+        <button class="ai-tab" onclick="switchTab('compare', this)">作品对比</button>
+        <button class="ai-tab" onclick="switchTab('diagnosis', this)">全面诊断</button>
+        <button class="ai-tab" onclick="switchTab('inspiration', this)">灵感激发</button>
+        <button class="ai-tab" onclick="switchTab('custom', this)">自定义提问</button>
+        <button class="ai-tab ai-tab-special" onclick="switchTab('history', this)">分析历史</button>
+    </div>
+
+    <!-- Tab: Fingerprint -->
+    <div id="tab-fingerprint" class="ai-tab-content active">
+        <div class="ai-card">
+            <div class="ai-card-header">
+                <div>
+                    <h3>文学风格指纹</h3>
+                    <p class="ai-intro">AI 综合分析你所有作品，生成一份关于"你是谁"的文学报告——包括平均句长、修辞偏好、常用意象、叙事视角和情感倾向。</p>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="runAnalysis('fingerprint')">生成报告</button>
+            </div>
+            <div id="result-fingerprint" class="ai-result-box"></div>
+        </div>
+    </div>
+
+    <!-- Tab: Coordinates -->
+    <div id="tab-coordinates" class="ai-tab-content">
+        <div class="ai-card">
+            <div class="ai-card-header">
+                <div>
+                    <h3>文学坐标定位</h3>
+                    <p class="ai-intro">在"古典—现代"和"内省—外向"的二维坐标系中寻找你的位置，并找到风格相近的知名作家。</p>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="runAnalysis('coordinates')">开始定位</button>
+            </div>
+            <div id="result-coordinates" class="ai-result-box"></div>
+        </div>
+    </div>
+
+    <!-- Tab: Evolution -->
+    <div id="tab-evolution" class="ai-tab-content">
+        <div class="ai-card">
+            <div class="ai-card-header">
+                <div>
+                    <h3>创作演变轨迹</h3>
+                    <p class="ai-intro">纵观所有作品，分析写作主题和风格随时间的演变。看见自己创作脉络的全景。</p>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="runAnalysis('evolution')">分析演变</button>
+            </div>
+            <div id="result-evolution" class="ai-result-box"></div>
+        </div>
+    </div>
+
+    <!-- Tab: Comprehensive Diagnosis (new) -->
+    <div id="tab-diagnosis" class="ai-tab-content">
+        <div class="ai-card">
+            <div class="ai-card-header">
+                <div>
+                    <h3>全面创作诊断</h3>
+                    <p class="ai-intro">一键运行风格指纹、文学坐标、演变轨迹三项分析，生成你的完整创作档案。需要稍等片刻。</p>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="runFullDiagnosis()">开始全面诊断</button>
+            </div>
+            <div id="result-diagnosis" class="ai-result-box">
+                <div class="diagnosis-placeholder">点击"开始全面诊断"，AI 将依次运行三项分析，汇集成完整的创作档案。</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab: Work Comparison -->
+    <div id="tab-compare" class="ai-tab-content">
+        <div class="ai-card compare-card">
+            <div class="ai-card-header">
+                <div>
+                    <h3>作品对比分析</h3>
+                    <p class="ai-intro">选择两篇作品，AI 将从主题、风格、语言等多个维度进行对比分析，帮助你发现写作的进步和特点。</p>
+                </div>
+                <div class="compare-controls">
+                    <div class="work-selector">
+                        <div class="selector-item">
+                            <label>作品一</label>
+                            <div class="work-select-display" id="work1-display" data-work-id="" onclick="openWorkSelector(1)">
+                                <span class="work-select-placeholder">点击选择作品</span>
+                            </div>
+                            <button class="btn btn-sm btn-outline" onclick="openWorkSelector(1)">选择作品</button>
+                        </div>
+                        <div class="selector-item">
+                            <label>作品二</label>
+                            <div class="work-select-display" id="work2-display" data-work-id="" onclick="openWorkSelector(2)">
+                                <span class="work-select-placeholder">点击选择作品</span>
+                            </div>
+                            <button class="btn btn-sm btn-outline" onclick="openWorkSelector(2)">选择作品</button>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary btn-sm compare-action" onclick="runComparison()">开始对比</button>
+                </div>
+            </div>
+            <div id="result-compare" class="ai-result-box"></div>
+        </div>
+    </div>
+
+    <!-- Tab: Inspiration Generator -->
+    <div id="tab-inspiration" class="ai-tab-content">
+        <div class="ai-card">
+            <div class="ai-card-header">
+                <div>
+                    <h3>写作灵感激发</h3>
+                    <p class="ai-intro">基于你已有的作品风格和主题，AI 将生成新的写作灵感和创作点子。</p>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="runInspiration()">获取灵感</button>
+            </div>
+            <div id="result-inspiration" class="ai-result-box"></div>
+        </div>
+    </div>
+
+    <!-- Tab: Custom Query -->
+    <div id="tab-custom" class="ai-tab-content">
+        <div class="ai-card">
+            <div class="ai-card-header">
+                <div>
+                    <h3>自定义提问</h3>
+                    <p class="ai-intro">向 AI 提出关于你作品的任何问题，获取专业的文学分析和建议。</p>
+                </div>
+            </div>
+            <div class="custom-query-area">
+                <input type="text" id="custom-question" placeholder="例如：我的作品中反复出现哪些意象？这些意象代表什么？" />
+                <div class="selector-item">
+                    <label>作品范围：</label>
+                    <div class="work-select-display" id="custom-work-display" data-work-id="" onclick="openWorkSelectorForCustom()">
+                        <span class="work-select-placeholder">-- 全部分析 --</span>
+                    </div>
+                    <button class="btn btn-sm btn-outline" onclick="openWorkSelectorForCustom()">选择作品范围</button>
+                </div>
+                <button class="btn btn-primary btn-sm" onclick="runCustomQuery()">提交问题</button>
+            </div>
+            <div id="result-custom" class="ai-result-box"></div>
+        </div>
+    </div>
+
+    <!-- Tab: Analysis History -->
+    <div id="tab-history" class="ai-tab-content">
+        <div class="ai-card">
+            <div class="ai-card-header">
+                <div>
+                    <h3>分析历史</h3>
+                    <p class="ai-intro">查看你过去的所有 AI 分析记录，可导出或删除。</p>
+                </div>
+                <div class="history-toolbar">
+                    <button class="btn btn-outline" onclick="exportHistory()">导出历史</button>
+                    <button class="btn btn-outline" onclick="clearHistory()">清空历史</button>
+                </div>
+            </div>
+            <div id="result-history" class="ai-result-box">
+                <div class="history-placeholder">暂无分析历史</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Work Selector Modal -->
+<div id="work-selector-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 id="work-selector-title">选择作品</h3>
+            <button class="modal-close" onclick="closeWorkSelectorModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="text" id="work-selector-search" class="search-input" placeholder="搜索作品...">
+            <div id="work-selector-list" class="work-selector-list">
+                <!-- Works will be populated here -->
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-ghost" onclick="closeWorkSelectorModal()">取消</button>
+            <button class="btn btn-primary" id="work-selector-confirm-btn" onclick="confirmWorkSelection()">确定</button>
+        </div>
+    </div>
+</div>
+
+<div id="global-loading" class="ai-loading-overlay" style="display:none;">
+    <div class="spinner-lg"></div>
+    <div class="loading-text" id="loading-text">AI 正在阅读您的全集，这可能需要一分钟...</div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let cachedWorks = null;
+    let selectedWork1Id = null;
+    let selectedWork2Id = null;
+    let selectedCustomWorkId = '';
+    let activeWorkSelector = null;
+    let selectedModalWorkId = null;
+
+    function switchTab(tabName, btn) {
+        document.querySelectorAll('.ai-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.ai-tab-content').forEach(c => c.classList.remove('active'));
+        if (btn) btn.classList.add('active');
+        document.getElementById('tab-' + tabName).classList.add('active');
+        
+        if (tabName === 'history') {
+            loadHistory();
+        } else if (tabName === 'compare') {
+            loadWorkSelectors();
+            updateWorkSelectorDisplays();
+        } else if (tabName === 'custom') {
+            loadWorkSelectorsForCustom();
+            updateCustomWorkDisplay();
+        }
+    }
+
+    function showLoading(text) {
+        document.getElementById('loading-text').textContent = text || 'AI 正在阅读您的全集，这可能需要一分钟...';
+        document.getElementById('global-loading').style.display = 'flex';
+    }
+
+    function hideLoading() {
+        document.getElementById('global-loading').style.display = 'none';
+    }
+
+    async function loadWorks() {
+        if (cachedWorks) return cachedWorks;
+        const res = await fetch('/api/works/list');
+        if (!res.ok) {
+            throw new Error('加载作品列表失败：' + res.status + ' ' + res.statusText);
+        }
+        const data = await res.json();
+        cachedWorks = data.works || [];
+        return cachedWorks;
+    }
+
+    async function runAnalysis(type) {
+        const resultBox = document.getElementById('result-' + type);
+        resultBox.innerHTML = '<div class="ai-loading"><div class="spinner-lg"></div><span>正在分析...</span></div>';
+        
+        showLoading('AI 正在分析您的作品...');
+        
+        try {
+            const res = await fetch('/api/ai/analyze_collection', { 
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ analysis_type: type })
+            });
+            const data = await res.json();
+            
+            if (data.error || data.success === false) {
+                resultBox.innerHTML = '<div class="ai-error">' + (data.error || data.message) + '</div>';
+            } else {
+                resultBox.innerHTML = formatAIResult(data.result || data.analysis || '');
+            }
+        } catch (e) {
+            resultBox.innerHTML = '<div class="ai-error">请求失败: ' + e.message + '</div>';
+        } finally {
+            hideLoading();
+        }
+    }
+
+    async function runFullDiagnosis() {
+        const resultBox = document.getElementById('result-diagnosis');
+        resultBox.innerHTML = '<div class="diagnosis-section"><div class="ai-loading"><div class="spinner-lg"></div><span>正在生成风格指纹...</span></div></div>';
+        
+        showLoading('正在运行全面诊断，请稍候...');
+        
+        try {
+            const res = await fetch('/api/ai/analyze_collection', { 
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ analysis_type: 'full_diagnosis' })
+            });
+            const data = await res.json();
+            
+            if (data.error || data.success === false) {
+                resultBox.innerHTML = '<div class="ai-error">' + (data.error || data.message) + '</div>';
+            } else {
+                let html = '';
+                if (data.fingerprint) {
+                    html += '<div class="diagnosis-section"><h4 class="diagnosis-section-title">风格指纹</h4>' + formatAIResult(data.fingerprint) + '</div>';
+                }
+                if (data.coordinates) {
+                    html += '<div class="diagnosis-section"><h4 class="diagnosis-section-title">文学坐标</h4>' + formatAIResult(data.coordinates) + '</div>';
+                }
+                if (data.evolution) {
+                    html += '<div class="diagnosis-section"><h4 class="diagnosis-section-title">创作演变</h4>' + formatAIResult(data.evolution) + '</div>';
+                }
+                if (!html) {
+                    html = formatAIResult(data.result || data.analysis || '分析完成');
+                }
+                resultBox.innerHTML = html;
+            }
+        } catch (e) {
+            resultBox.innerHTML = '<div class="ai-error">请求失败: ' + e.message + '</div>';
+        } finally {
+            hideLoading();
+        }
+    }
+
+    async function runInspiration() {
+        const resultBox = document.getElementById('result-inspiration');
+        resultBox.innerHTML = '<div class="ai-loading"><div class="spinner-lg"></div><span>正在激发灵感...</span></div>';
+        
+        showLoading('AI 正在激发灵感...');
+        
+        try {
+            const res = await fetch('/api/ai/generate_inspo', { method: 'POST' });
+            const data = await res.json();
+            
+            if (data.error || data.success === false) {
+                resultBox.innerHTML = '<div class="ai-error">' + (data.error || data.message) + '</div>';
+            } else {
+                resultBox.innerHTML = formatAIResult(data.result || data.inspiration || '');
+            }
+        } catch (e) {
+            resultBox.innerHTML = '<div class="ai-error">请求失败: ' + e.message + '</div>';
+        } finally {
+            hideLoading();
+        }
+    }
+
+    async function loadWorkSelectors() {
+        try {
+            const works = await loadWorks();
+            return works;
+        } catch (e) {
+            console.error('loadWorkSelectors error:', e);
+            alert('作品列表加载失败，请刷新页面后重试。');
+            return [];
+        }
+    }
+
+    async function loadWorkSelectorsForCustom() {
+        try {
+            const works = await loadWorks();
+            return works;
+        } catch (e) {
+            console.error('loadWorkSelectorsForCustom error:', e);
+            alert('作品列表加载失败，请刷新页面后重试。');
+            return [];
+        }
+    }
+
+    function openWorkSelector(selectorNum) {
+        activeWorkSelector = selectorNum;
+        selectedModalWorkId = null;
+        
+        loadWorks().then(works => {
+            const list = document.getElementById('work-selector-list');
+            const title = document.getElementById('work-selector-title');
+            
+            title.textContent = selectorNum === 1 ? '选择作品一' : '选择作品二';
+            
+            const htmlParts = [];
+            works.forEach(function(w) {
+                htmlParts.push('<div class="work-item" data-id="' + w.id + '" onclick="selectWork(this, \'' + w.id + '\')">' +
+                    '<span class="work-item-title">' + w.title + '</span>' +
+                    '<span class="work-item-date">' + (w.writing_date || '') + '</span>' +
+                '</div>');
+            });
+            list.innerHTML = htmlParts.join('');
+            
+            const modal = document.getElementById('work-selector-modal');
+            modal.style.display = 'flex';
+            modal.classList.add('active');
+        }).catch(e => {
+            console.error('打开作品选择失败：', e);
+            alert('无法加载作品列表，请检查网络或刷新页面后重试。');
+        });
+    }
+
+    function openWorkSelectorForCustom() {
+        activeWorkSelector = 0;
+        selectedModalWorkId = null;
+        
+        loadWorks().then(works => {
+            const list = document.getElementById('work-selector-list');
+            const title = document.getElementById('work-selector-title');
+            
+            title.textContent = '选择分析范围';
+            
+            const htmlParts = ['<div class="work-item" data-id="" onclick="selectWork(this, \'\')">' +
+                '<span class="work-item-title">-- 全部作品 --</span>' +
+                '</div>'];
+            
+            works.forEach(function(w) {
+                htmlParts.push('<div class="work-item" data-id="' + w.id + '" onclick="selectWork(this, \'' + w.id + '\')">' +
+                    '<span class="work-item-title">' + w.title + '</span>' +
+                    '<span class="work-item-date">' + (w.writing_date || '') + '</span>' +
+                '</div>');
+            });
+            list.innerHTML = htmlParts.join('');
+            
+            const modal = document.getElementById('work-selector-modal');
+            modal.style.display = 'flex';
+            modal.classList.add('active');
+        }).catch(e => {
+            console.error('打开作品选择失败：', e);
+            alert('无法加载作品列表，请检查网络或刷新页面后重试。');
+        });
+    }
+
+    function selectWork(el, workId) {
+        document.querySelectorAll('.work-item').forEach(i => i.classList.remove('selected'));
+        el.classList.add('selected');
+        selectedModalWorkId = workId;
+    }
+
+    function confirmWorkSelection() {
+        if (activeWorkSelector === 1) {
+            selectedWork1Id = selectedModalWorkId;
+            updateWorkSelectorDisplays();
+        } else if (activeWorkSelector === 2) {
+            selectedWork2Id = selectedModalWorkId;
+            updateWorkSelectorDisplays();
+        } else if (activeWorkSelector === 0) {
+            selectedCustomWorkId = selectedModalWorkId;
+            updateCustomWorkDisplay();
+        }
+        closeWorkSelectorModal();
+    }
+
+    function closeWorkSelectorModal() {
+        const modal = document.getElementById('work-selector-modal');
+        modal.style.display = 'none';
+        modal.classList.remove('active');
+        activeWorkSelector = null;
+        selectedModalWorkId = null;
+    }
+
+    function updateWorkSelectorDisplays() {
+        const display1 = document.getElementById('work1-display');
+        const display2 = document.getElementById('work2-display');
+        
+        if (selectedWork1Id) {
+            const work = cachedWorks.find(w => w.id === selectedWork1Id);
+            if (work) {
+                display1.innerHTML = '<span class="work-title">' + work.title + '</span>';
+                display1.dataset.workId = selectedWork1Id;
+            }
+        } else {
+            display1.innerHTML = '<span class="work-select-placeholder">点击选择作品</span>';
+            display1.dataset.workId = '';
+        }
+        
+        if (selectedWork2Id) {
+            const work = cachedWorks.find(w => w.id === selectedWork2Id);
+            if (work) {
+                display2.innerHTML = '<span class="work-title">' + work.title + '</span>';
+                display2.dataset.workId = selectedWork2Id;
+            }
+        } else {
+            display2.innerHTML = '<span class="work-select-placeholder">点击选择作品</span>';
+            display2.dataset.workId = '';
+        }
+    }
+
+    function updateCustomWorkDisplay() {
+        const display = document.getElementById('custom-work-display');
+        if (selectedCustomWorkId) {
+            const work = cachedWorks.find(w => w.id === selectedCustomWorkId);
+            if (work) {
+                display.innerHTML = '<span class="work-title">' + work.title + '</span>';
+                display.dataset.workId = selectedCustomWorkId;
+            }
+        } else {
+            display.innerHTML = '<span class="work-select-placeholder">-- 全部分析 --</span>';
+            display.dataset.workId = '';
+        }
+    }
+
+    async function runComparison() {
+        if (!selectedWork1Id || !selectedWork2Id) {
+            alert('请选择两篇作品进行对比');
+            return;
+        }
+        
+        const resultBox = document.getElementById('result-compare');
+        resultBox.innerHTML = '<div class="ai-loading"><div class="spinner-lg"></div><span>正在对比分析...</span></div>';
+        
+        showLoading('AI 正在对比两篇作品...');
+        
+        try {
+            const res = await fetch('/api/ai/compare_works', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ work_id1: selectedWork1Id, work_id2: selectedWork2Id })
+            });
+            const data = await res.json();
+            
+            if (data.error || data.success === false) {
+                resultBox.innerHTML = '<div class="ai-error">' + (data.error || data.message) + '</div>';
+            } else {
+                resultBox.innerHTML = formatAIResult(data.result || '');
+            }
+        } catch (e) {
+            resultBox.innerHTML = '<div class="ai-error">请求失败: ' + e.message + '</div>';
+        } finally {
+            hideLoading();
+        }
+    }
+
+    async function runCustomQuery() {
+        const question = document.getElementById('custom-question').value.trim();
+        if (!question) {
+            alert('请输入问题');
+            return;
+        }
+        
+        const resultBox = document.getElementById('result-custom');
+        resultBox.innerHTML = '<div class="ai-loading"><div class="spinner-lg"></div><span>正在分析...</span></div>';
+        
+        showLoading('AI 正在分析您的问题...');
+        
+        try {
+            const res = await fetch('/api/ai/custom_query', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                    question: question,
+                    work_id: selectedCustomWorkId || null
+                })
+            });
+            const data = await res.json();
+            
+            if (data.error || data.success === false) {
+                resultBox.innerHTML = '<div class="ai-error">' + (data.error || data.message) + '</div>';
+            } else {
+                resultBox.innerHTML = formatAIResult(data.result || '');
+            }
+        } catch (e) {
+            resultBox.innerHTML = '<div class="ai-error">请求失败: ' + e.message + '</div>';
+        } finally {
+            hideLoading();
+        }
+    }
+
+    async function loadHistory() {
+        const resultBox = document.getElementById('result-history');
+        resultBox.innerHTML = '<div class="ai-loading"><div class="spinner-lg"></div><span>加载中...</span></div>';
+        
+        try {
+            const res = await fetch('/api/ai/history');
+            const data = await res.json();
+            
+            if (!data.history || data.history.length === 0) {
+                resultBox.innerHTML = '<div class="history-placeholder">暂无分析历史</div>';
+                return;
+            }
+            
+            const historyHtml = data.history.map(function(item) {
+                return '<div class="history-item">' +
+                    '<div class="history-item-header">' +
+                        '<span class="history-type">' + (item.type || '分析') + '</span>' +
+                        '<span class="history-time">' + (item.created_at || '') + '</span>' +
+                        '<button class="btn btn-ghost btn-sm" onclick="deleteHistoryItem(\'' + item.id + '\')">删除</button>' +
+                    '</div>' +
+                    '<div class="history-content">' + formatAIResult(item.result || '') + '</div>' +
+                '</div>';
+            }).join('');
+            resultBox.innerHTML = historyHtml;
+        } catch (e) {
+            resultBox.innerHTML = '<div class="ai-error">加载失败: ' + e.message + '</div>';
+        }
+    }
+
+    async function deleteHistoryItem(id) {
+        if (!confirm('确定删除这条记录？')) return;
+        
+        try {
+            await fetch('/api/ai/history/' + id + '/delete', { method: 'POST' });
+            loadHistory();
+        } catch (e) {
+            alert('删除失败: ' + e.message);
+        }
+    }
+
+    function exportHistory() {
+        alert('导出功能开发中');
+    }
+
+    async function clearHistory() {
+        if (!confirm('确定清空所有历史记录？')) return;
+        
+        try {
+            const res = await fetch('/api/ai/history');
+            const data = await res.json();
+            if (data.history) {
+                for (var i = 0; i < data.history.length; i++) {
+                    await fetch('/api/ai/history/' + data.history[i].id + '/delete', { method: 'POST' });
+                }
+            }
+            loadHistory();
+        } catch (e) {
+            alert('清空失败: ' + e.message);
+        }
+    }
+
+    function formatAIResult(text) {
+        if (!text) return '';
+        var result = text
+            .replace(/\n\n+/g, '</p><p class="ai-p">')
+            .replace(/\n/g, '<br>')
+            .replace(/^/, '<p class="ai-p">')
+            .replace(/$/, '</p>')
+            .replace(/## (.+)/g, '<h2 class="ai-h2">$1</h2>')
+            .replace(/### (.+)/g, '<h3 class="ai-h3">$1</h3>')
+            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*(.+?)\*/g, '<em>$1</em>')
+            .replace(/`(.+?)`/g, '<code>$1</code>')
+            .replace(/^- (.+)$/gm, '<li>$1</li>');
+        result = result.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul class="ai-list">$1</ul>');
+        return result;
+    }
+
+    // Work selector search
+    document.getElementById('work-selector-search')?.addEventListener('input', function(e) {
+        const query = e.target.value.toLowerCase();
+        document.querySelectorAll('.work-item').forEach(item => {
+            const title = item.querySelector('.work-item-title')?.textContent.toLowerCase() || '';
+            item.style.display = title.includes(query) ? '' : 'none';
+        });
+    });
+
+    // Close modal on background click
+    document.getElementById('work-selector-modal')?.addEventListener('click', function(e) {
+        if (e.target === this) closeWorkSelectorModal();
+    });
+</script>
+
+<style>
+    .ai-dashboard {
+        max-width: 1000px;
+        margin: 0 auto;
+    }
+
+    .ai-tabs {
+        display: flex;
+        border-bottom: 2px solid #eee;
+        margin-bottom: 30px;
+        gap: 4px;
+    }
+
+    .ai-tab {
+        padding: 14px 26px;
+        background: none;
+        border: none;
+        font-family: 'Noto Sans SC', sans-serif;
+        font-size: 1rem;
+        cursor: pointer;
+        opacity: 0.55;
+        transition: all 0.2s;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -2px;
+        border-radius: 4px 4px 0 0;
+    }
+
+    .ai-tab:hover {
+        opacity: 0.85;
+        background: #f9f9f9;
+    }
+
+    .ai-tab.active {
+        opacity: 1;
+        font-weight: 600;
+        border-bottom-color: #8b0000;
+        color: #8b0000;
+    }
+
+    .ai-tab-special {
+        color: #5a3e8a;
+    }
+
+    .ai-tab-special.active {
+        border-bottom-color: #5a3e8a;
+        color: #5a3e8a;
+    }
+
+    .ai-tab-content {
+        display: none;
+    }
+
+    .ai-tab-content.active {
+        display: block;
+        animation: fadeIn 0.3s;
+    }
+
+    @keyframes fadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .ai-card {
+        background: white;
+        padding: 30px;
+        border-radius: 12px;
+        box-shadow: 0 2px 20px rgba(0, 0, 0, 0.06);
+        min-height: 300px;
+    }
+
+    .compare-card {
+        min-height: auto;
+        padding-bottom: 22px;
+    }
+
+    .ai-card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+        margin-bottom: 24px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid #eee;
+    }
+
+    .ai-card-header h3 {
+        margin: 0 0 6px 0;
+        font-size: 1.15rem;
+    }
+
+    .ai-intro {
+        color: #666;
+        margin: 0;
+        font-size: 0.9rem;
+        line-height: 1.7;
+    }
+
+    .work-selector {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: stretch;
+    }
+
+    .compare-controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: flex-end;
+        justify-content: flex-end;
+        width: 100%;
+    }
+
+    .compare-action {
+        height: 52px;
+        align-self: center;
+        white-space: nowrap;
+    }
+
+    .selector-item {
+        flex: 1 1 220px;
+        display: grid;
+        gap: 8px;
+        min-width: 220px;
+    }
+
+    .work-select-display {
+        min-height: 52px;
+        padding: 12px 14px;
+        background: #fcfcfc;
+        border: 1px solid #e0e0e0;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        cursor: pointer;
+        transition: border-color 0.2s, background 0.2s;
+    }
+
+    .work-select-display:hover {
+        background: #fff;
+        border-color: #8b0000;
+    }
+
+    .work-select-placeholder {
+        color: #999;
+        font-size: 0.95rem;
+    }
+
+    .work-title {
+        font-weight: 600;
+        color: #333;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Result rendering */
+    .ai-result-box {
+        line-height: 1.9;
+        color: #2a2a2a;
+    }
+
+    .ai-result-box .ai-p {
+        margin: 0 0 1em;
+    }
+
+    .ai-result-box .ai-h1 {
+        font-size: 1.2rem;
+        font-weight: 700;
+        margin: 1.5em 0 0.5em;
+        color: #1a1a1a;
+        border-left: 3px solid #8b0000;
+        padding-left: 10px;
+    }
+
+    .ai-result-box .ai-h2 {
+        font-size: 1.05rem;
+        font-weight: 600;
+        margin: 1.2em 0 0.4em;
+        color: #333;
+    }
+
+    .ai-result-box .ai-h3 {
+        font-size: 0.95rem;
+        font-weight: 600;
+        margin: 1em 0 0.3em;
+        color: #555;
+    }
+
+    .ai-result-box .ai-hr {
+        border: none;
+        border-top: 1px solid #ddd;
+        margin: 1.5em 0;
+    }
+
+    .ai-result-box .ai-list {
+        padding-left: 1.4em;
+        margin: 0.5em 0 1em;
+    }
+
+    .ai-result-box .ai-list li {
+        margin-bottom: 0.4em;
+    }
+
+    .ai-result-box .ai-quote {
+        border-left: 3px solid #ccc;
+        margin: 0.8em 0;
+        padding: 6px 14px;
+        color: #666;
+        font-style: italic;
+        background: #f8f8f8;
+        border-radius: 0 6px 6px 0;
+    }
+
+    .ai-error {
+        background: #fef2f2;
+        color: #8b0000;
+        padding: 16px;
+        border-radius: 8px;
+    }
+
+    /* Coordinates */
+    .coordinate-wrap {
+        display: flex;
+        gap: 30px;
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .coordinate-chart {
+        position: relative;
+        width: 300px;
+        height: 300px;
+        border: 1.5px solid #ccc;
+        border-radius: 8px;
+        flex-shrink: 0;
+        background: #fafafa;
+    }
+
+    .coord-lines-h {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        border-top: 1px dashed #ddd;
+    }
+
+    .coord-lines-v {
+        position: absolute;
+        left: 50%;
+        top: 0;
+        bottom: 0;
+        border-left: 1px dashed #ddd;
+    }
+
+    .coord-label {
+        position: absolute;
+        font-size: 0.72rem;
+        color: #999;
+    }
+
+    .coord-label.top {
+        top: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+    }
+
+    .coord-label.bottom {
+        bottom: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+    }
+
+    .coord-label.left {
+        left: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+    }
+
+    .coord-label.right {
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+    }
+
+    .coord-you {
+        position: absolute;
+        width: 36px;
+        height: 36px;
+        background: #8b0000;
+        color: white;
+        font-size: 0.7rem;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transform: translate(-50%, -50%);
+        box-shadow: 0 0 12px rgba(139, 0, 0, 0.4);
+        font-weight: 700;
+    }
+
+    .coord-detail {
+        flex: 1;
+        min-width: 200px;
+        padding: 10px 0;
+        line-height: 1.8;
+        color: #333;
+        font-size: 0.9rem;
+    }
+
+    /* Diagnosis */
+    .diagnosis-section {
+        margin-bottom: 2em;
+        padding-bottom: 2em;
+        border-bottom: 1px solid #eee;
+    }
+
+    .diagnosis-section:last-child {
+        border-bottom: none;
+    }
+
+    .diagnosis-section-title {
+        font-size: 1rem;
+        color: #5a3e8a;
+        font-weight: 600;
+        margin: 0 0 1em;
+    }
+
+    .diagnosis-placeholder {
+        color: #aaa;
+        text-align: center;
+        padding: 40px 0;
+        font-size: 0.95rem;
+    }
+
+    .ai-loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(255, 255, 255, 0.9);
+        z-index: 2000;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+    }
+
+    .spinner-lg {
+        width: 44px;
+        height: 44px;
+        border: 3px solid #eee;
+        border-top-color: #8b0000;
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+        margin-bottom: 16px;
+    }
+
+    @keyframes spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    .loading-text {
+        font-size: 1.05rem;
+        color: #666;
+        font-weight: 500;
+    }
+
+    /* Work Selector */
+    .work-selector {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin: 16px 0;
+    }
+
+    .selector-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .selector-item label {
+        font-weight: 500;
+        min-width: 70px;
+    }
+
+    .work-select-display {
+        padding: 8px 16px;
+        background: #f5f5f5;
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        min-width: 180px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .work-select-display:hover {
+        background: #eee;
+        border-color: #ccc;
+    }
+
+    .work-select-placeholder {
+        color: #999;
+        font-style: italic;
+    }
+
+    .work-title {
+        color: #333;
+        font-weight: 500;
+    }
+
+    /* Custom Query */
+    .custom-query-area {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin-top: 16px;
+        padding-top: 16px;
+        border-top: 1px solid #eee;
+    }
+
+    .custom-query-area input[type="text"] {
+        width: 100%;
+        padding: 12px 16px;
+        border: 1px solid #e0e0e0;
+        border-radius: 8px;
+        font-size: 0.95rem;
+        font-family: inherit;
+        transition: border-color 0.2s;
+    }
+
+    .custom-query-area input[type="text"]:focus {
+        outline: none;
+        border-color: #8b0000;
+    }
+
+    /* Modal */
+    .modal-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 10, 10, 0.65);
+        backdrop-filter: blur(10px);
+        z-index: 9999;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 24px;
+        animation: fadeIn 0.2s;
+        overflow: auto;
+    }
+
+    .modal-card {
+        background: #fff;
+        border-radius: 18px;
+        width: min(520px, calc(100vw - 48px));
+        max-width: 520px;
+        max-height: 82vh;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 22px 68px rgba(0, 0, 0, 0.18);
+        animation: slideUp 0.3s;
+        overflow: hidden;
+    }
+
+    @keyframes slideUp {
+        from {
+            opacity: 0;
+            transform: translateY(20px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 18px 24px;
+        border-bottom: 1px solid #f0f0f0;
+    }
+
+    .modal-header h3 {
+        margin: 0;
+        font-size: 1.06rem;
+        letter-spacing: 0.02em;
+    }
+
+    .modal-close {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1px solid #e0e0e0;
+        background: #fafafa;
+        color: #666;
+        cursor: pointer;
+        padding: 0;
+        display: grid;
+        place-items: center;
+        transition: all 0.2s ease;
+    }
+
+    .modal-close:hover {
+        background: #fff;
+        border-color: #d0d0d0;
+        color: #333;
+        transform: translateY(-1px);
+    }
+
+    .modal-body {
+        padding: 20px 24px;
+        overflow-y: auto;
+        flex: 1;
+        display: grid;
+        gap: 16px;
+    }
+
+    .modal-footer {
+        display: flex;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 16px 24px;
+        border-top: 1px solid #f0f0f0;
+    }
+
+    .search-input {
+        width: 100%;
+        padding: 12px 16px;
+        border: 1px solid #e5e5e5;
+        border-radius: 12px;
+        margin-bottom: 0;
+        font-size: 0.95rem;
+        background: #fafafa;
+        color: #333;
+    }
+
+    .search-input:focus {
+        outline: none;
+        border-color: #8b0000;
+    }
+
+    .work-selector-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        max-height: 300px;
+        overflow-y: auto;
+        padding-right: 4px;
+    }
+
+    .work-item {
+        display: grid;
+        gap: 6px;
+        padding: 14px 18px;
+        background: #f7f7f7;
+        border: 1px solid #ececec;
+        border-radius: 14px;
+        cursor: pointer;
+        transition: background 0.2s, transform 0.2s, border-color 0.2s;
+    }
+
+    .work-item:hover {
+        background: #fff;
+        transform: translateY(-1px);
+        border-color: #d8d8d8;
+    }
+
+    .work-item.selected {
+        background: #fff6f3;
+        border: 1px solid #d38f87;
+    }
+
+    .work-item-title {
+        font-weight: 600;
+        font-size: 1rem;
+        color: #1f1f1f;
+    }
+
+    .work-item-date {
+        color: #8c8c8c;
+        font-size: 0.82rem;
+        text-align: left;
+    }
+
+    .modal-footer .btn {
+        min-width: 100px;
+    }
+
+    .work-item-date {
+        color: #999;
+        font-size: 0.85rem;
+    }
+
+    /* History */
+    .history-toolbar {
+        display: flex;
+        gap: 12px;
+    }
+
+    .history-placeholder {
+        color: #999;
+        text-align: center;
+        padding: 40px 0;
+    }
+
+    .history-item {
+        background: #f9f9f9;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 16px;
+    }
+
+    .history-item-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #eee;
+    }
+
+    .history-type {
+        font-weight: 600;
+        color: #5a3e8a;
+    }
+
+    .history-time {
+        color: #999;
+        font-size: 0.85rem;
+        flex: 1;
+    }
+
+    .history-content {
+        line-height: 1.8;
+    }
+
+    .ai-loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 40px;
+        color: #666;
+    }
+
+    /* Button variations */
+    .btn-outline {
+        border: 1px solid #e0e0e0;
+        background: white;
+        color: #333;
+    }
+
+    .btn-outline:hover {
+        background: #f5f5f5;
+        border-color: #ccc;
+    }
+
+    .btn-ghost {
+        background: none;
+        border: none;
+        color: #666;
+    }
+
+    .btn-ghost:hover {
+        color: #333;
+    }
+</style>
+{% endblock %}

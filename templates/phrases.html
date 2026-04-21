@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}佳句墙{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">佳句墙</h2>
+        <p class="page-desc">从你的文字中，拾取最动人的句子</p>
+    </div>
+    <div class="page-header-right">
+        <input type="text" id="phrase-search" class="phrase-search-input" placeholder="搜索佳句..."
+            oninput="filterPhrases(this.value)">
+    </div>
+</div>
+
+{% if not phrases %}
+<div class="phrases-empty">
+    <div class="empty-icon">句</div>
+    <p>还没有佳句。请确保你已有保存的作品，然后点击下方按钮让 AI 从中提炼。</p>
+    <button class="btn btn-primary" onclick="extractAll()" id="btn-extract">✦ AI 提炼佳句</button>
+    <div id="extract-progress" style="display:none; margin-top:16px; color:#888; font-size:0.9rem;">正在逐篇提炼中…</div>
+</div>
+{% else %}
+<div class="phrases-toolbar">
+    <span class="phrases-count">共 <strong>{{ phrases|length }}</strong> 句</span>
+    <button class="btn btn-sm btn-outline" onclick="extractAll()" id="btn-extract">↺ 重新提炼</button>
+</div>
+<div class="phrases-wall" id="phrases-wall">
+    {% for phrase in phrases %}
+    <div class="phrase-card" data-text="{{ phrase.text }}" data-work="{{ phrase.work_title }}">
+        <div class="phrase-text">{{ phrase.text }}</div>
+        <div class="phrase-meta">
+            <span class="phrase-source">— {{ phrase.work_title }}</span>
+            <a href="{{ url_for('work_detail', work_id=phrase.work_id) }}" class="phrase-link" title="在精读室中打开">→</a>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+<div id="extract-progress" style="display:none; margin-top:20px; color:#888; font-size:0.9rem; text-align:center;">
+    正在逐篇提炼中…</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function filterPhrases(q) {
+        const cards = document.querySelectorAll('.phrase-card');
+        const lower = q.toLowerCase();
+        cards.forEach(c => {
+            const text = c.dataset.text + c.dataset.work;
+            c.style.display = text.includes(lower) ? '' : 'none';
+        });
+    }
+
+    async function extractAll() {
+        const btn = document.getElementById('btn-extract');
+        const progress = document.getElementById('extract-progress');
+        btn.disabled = true;
+        btn.textContent = '提炼中…';
+        progress.style.display = 'block';
+
+        try {
+            const res = await fetch('/api/ai/extract_phrases_all', { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                window.location.reload();
+            } else {
+                alert('提炼失败：' + (data.error || '请确认 AI 已配置'));
+            }
+        } catch (e) {
+            alert('网络请求失败');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '✦ AI 提炼佳句';
+            progress.style.display = 'none';
+        }
+    }
+</script>
+
+<style>
+    .page-header-right {
+        display: flex;
+        align-items: center;
+    }
+
+    .phrase-search-input {
+        border: 1px solid #ddd;
+        border-radius: 20px;
+        padding: 8px 16px;
+        font-size: 0.9rem;
+        outline: none;
+        width: 220px;
+        transition: border-color 0.2s;
+        font-family: inherit;
+    }
+
+    .phrase-search-input:focus {
+        border-color: #8b0000;
+    }
+
+    .phrases-empty {
+        text-align: center;
+        padding: 80px 20px;
+        color: #999;
+    }
+
+    .empty-icon {
+        font-size: 4rem;
+        font-family: 'Noto Serif SC';
+        color: #e0d0c0;
+        margin-bottom: 20px;
+        line-height: 1;
+    }
+
+    .phrases-empty p {
+        margin-bottom: 24px;
+        font-size: 0.95rem;
+        line-height: 1.7;
+    }
+
+    .phrases-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 24px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #eee;
+    }
+
+    .phrases-count {
+        color: #888;
+        font-size: 0.9rem;
+    }
+
+    .phrases-wall {
+        columns: 3;
+        column-gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+        .phrases-wall {
+            columns: 2;
+        }
+    }
+
+    @media (max-width: 600px) {
+        .phrases-wall {
+            columns: 1;
+        }
+    }
+
+    .phrase-card {
+        break-inside: avoid;
+        background: white;
+        border-radius: 12px;
+        padding: 20px 22px;
+        margin-bottom: 18px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.055);
+        border: 1px solid #f0ece6;
+        transition: transform 0.2s, box-shadow 0.2s;
+        position: relative;
+    }
+
+    .phrase-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+    }
+
+    /* Subtle warm accent on left border, rotated through palette */
+    .phrase-card:nth-child(6n+1) {
+        border-left: 3px solid #8b0000;
+    }
+
+    .phrase-card:nth-child(6n+2) {
+        border-left: 3px solid #4a6a8a;
+    }
+
+    .phrase-card:nth-child(6n+3) {
+        border-left: 3px solid #6a7a3a;
+    }
+
+    .phrase-card:nth-child(6n+4) {
+        border-left: 3px solid #8a5a2a;
+    }
+
+    .phrase-card:nth-child(6n+5) {
+        border-left: 3px solid #5a3e8a;
+    }
+
+    .phrase-card:nth-child(6n+6) {
+        border-left: 3px solid #2a6a6a;
+    }
+
+    .phrase-text {
+        font-family: 'Noto Serif SC', serif;
+        font-size: 1rem;
+        line-height: 1.8;
+        color: #2a2a2a;
+        margin-bottom: 14px;
+    }
+
+    .phrase-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .phrase-source {
+        font-size: 0.78rem;
+        color: #aaa;
+        letter-spacing: 0.03em;
+    }
+
+    .phrase-link {
+        font-size: 0.85rem;
+        color: #ccc;
+        text-decoration: none;
+        transition: color 0.2s;
+        opacity: 0;
+    }
+
+    .phrase-card:hover .phrase-link {
+        opacity: 1;
+        color: #8b0000;
+    }
+</style>
+{% endblock %}

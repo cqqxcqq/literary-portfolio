@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}设置{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">设置</h2>
+        <p class="page-desc">文集基本信息与排版偏好</p>
+    </div>
+</div>
+
+<form action="{{ url_for('settings') }}" method="post" class="settings-form">
+    <div class="settings-sections">
+        <section class="settings-section">
+            <h3 class="settings-section-title">基本信息</h3>
+            <div class="form-group">
+                <label>作者笔名</label>
+                <input type="text" name="author_name" value="{{ settings.get('author_name', '') }}" class="input-field"
+                    placeholder="你的笔名">
+            </div>
+            <div class="form-group">
+                <label>文集名称</label>
+                <input type="text" name="collection_title" value="{{ settings.get('collection_title', '') }}"
+                    class="input-field" placeholder="如：浮生六记">
+            </div>
+            <div class="form-group">
+                <label>副标题（可选）</label>
+                <input type="text" name="subtitle" value="{{ settings.get('subtitle', '') }}" class="input-field"
+                    placeholder="如：2020—2024 作品选">
+            </div>
+            <div class="form-group">
+                <label>序言（可选）</label>
+                <textarea name="preface" class="input-field" rows="5"
+                    placeholder="写几句序言，放在目录之前……">{{ settings.get('preface', '') }}</textarea>
+            </div>
+
+            <div class="form-group">
+                <label>后记（可选）</label>
+                <textarea name="afterword" class="input-field" rows="5"
+                    placeholder="回顾与感悟……">{{ settings.get('afterword', '') }}</textarea>
+            </div>
+
+            <div class="form-group">
+                <label>题词/献词（可选）</label>
+                <input type="text" name="dedication" value="{{ settings.get('dedication', '') }}" class="input-field"
+                    placeholder="如：献给某某">
+            </div>
+        </section>
+
+        <section class="settings-section">
+            <h3 class="settings-section-title">AI 助手配置 (AI Lab)</h3>
+            <p class="settings-desc" style="color:#666; font-size:0.9em; margin-bottom:15px;">
+                配置 AI 接口以启用深层解读、风格分析等功能。请选择一个服务商并填入 API Key。
+            </p>
+
+            <div class="form-group">
+                <label>首选服务商</label>
+                <select name="ai_provider" class="input-field input-select">
+                    <option value="kimi" {{ 'selected' if settings.get('ai_settings', {}).get('active_provider')=='kimi'
+                        }}>Kimi (Moonshot)</option>
+                    <option value="openrouter" {{ 'selected' if settings.get('ai_settings',
+                        {}).get('active_provider')=='openrouter' }}>OpenRouter</option>
+                    <option value="groq" {{ 'selected' if settings.get('ai_settings', {}).get('active_provider')=='groq'
+                        }}>Groq</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Kimi API Key</label>
+                <input type="password" name="kimi_key" value="{{ settings.get('ai_settings', {}).get('kimi_key', '') }}"
+                    class="input-field" placeholder="sk-...">
+            </div>
+
+            <div class="form-group">
+                <label>OpenRouter API Key</label>
+                <input type="password" name="openrouter_key"
+                    value="{{ settings.get('ai_settings', {}).get('openrouter_key', '') }}" class="input-field"
+                    placeholder="sk-or-...">
+            </div>
+
+            <div class="form-group">
+                <label>Groq API Key</label>
+                <input type="password" name="groq_key" value="{{ settings.get('ai_settings', {}).get('groq_key', '') }}"
+                    class="input-field" placeholder="gsk_...">
+            </div>
+
+            <div class="form-group">
+                <label>模型名称 (可选)</label>
+                <input type="text" name="ai_model" value="{{ settings.get('ai_settings', {}).get('model', '') }}"
+                    class="input-field" placeholder="默认为服务商推荐模型，如 moonshot-v1-8k">
+            </div>
+        </section>
+
+        <section class="settings-section">
+            <h3 class="settings-section-title">排版设置</h3>
+            <div class="form-row-2">
+                <div class="form-group">
+                    <label>页面尺寸</label>
+                    <select name="page_size" class="input-field input-select">
+                        <option value="A4" {{ 'selected' if settings.get('page_size')=='A4' }}>A4（标准）</option>
+                        <option value="A5" {{ 'selected' if settings.get('page_size')=='A5' }}>A5（便携）</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>正文字号</label>
+                    <select name="font_size" class="input-field input-select">
+                        <option value="10" {{ 'selected' if settings.get('font_size')==10 }}>10pt（紧凑）</option>
+                        <option value="11" {{ 'selected' if settings.get('font_size')==11 }}>11pt</option>
+                        <option value="12" {{ 'selected' if settings.get('font_size')==12 }}>12pt（标准）</option>
+                        <option value="14" {{ 'selected' if settings.get('font_size')==14 }}>14pt（大字）</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="include_toc" {{ 'checked' if settings.get('include_toc', True) }}>
+                    <span>包含目录页</span>
+                </label>
+            </div>
+
+            <div class="form-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" name="include_page_numbers" {{ 'checked' if
+                        settings.get('include_page_numbers', True) }}>
+                    <span>显示页码</span>
+                </label>
+            </div>
+        </section>
+    </div>
+
+    <div class="settings-actions">
+        <button type="submit" class="btn btn-primary">保存设置</button>
+    </div>
+</form>
+{% endblock %}

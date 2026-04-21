@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文学星图 - Literary Galaxy</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;700&family=Outfit:wght@300;400;600&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --space-bg: #050505;
+            --accent-glow: rgba(100, 200, 255, 0.2);
+            --text-primary: rgba(255, 255, 255, 0.9);
+            --glass-bg: rgba(20, 20, 30, 0.4);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: var(--space-bg);
+            font-family: 'Outfit', 'Noto Serif SC', serif;
+            color: var(--text-primary);
+        }
+
+        /* Ambient Dynamic Background */
+        .universe-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+            background: radial-gradient(circle at 50% 120%, #1a1b2e 0%, #000 70%);
+        }
+
+        .star-field {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image:
+                radial-gradient(1px 1px at 10% 10%, #fff, transparent),
+                radial-gradient(1px 1px at 20% 40%, #fff, transparent),
+                radial-gradient(2px 2px at 40% 60%, rgba(255, 255, 255, 0.5), transparent),
+                radial-gradient(1px 1px at 80% 30%, #fff, transparent),
+                radial-gradient(1px 1px at 90% 80%, #fff, transparent);
+            background-size: 550px 550px;
+            animation: star-drift 120s linear infinite;
+            opacity: 0.6;
+        }
+
+        @keyframes star-drift {
+            from {
+                background-position: 0 0;
+            }
+
+            to {
+                background-position: 550px 550px;
+            }
+        }
+
+        #galaxy-chart {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Floating UI Interface */
+        .interface-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            padding: 40px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .header-panel {
+            pointer-events: auto;
+            backdrop-filter: blur(10px);
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            padding: 20px 30px;
+            border-radius: 16px;
+            display: inline-flex;
+            flex-direction: column;
+            gap: 8px;
+            align-self: flex-start;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .header-panel:hover {
+            border-color: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        h1 {
+            font-size: 2rem;
+            font-weight: 300;
+            letter-spacing: 4px;
+            background: linear-gradient(120deg, #fff, #aaa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            font-size: 0.85rem;
+            color: rgba(255, 255, 255, 0.5);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .controls-panel {
+            pointer-events: auto;
+            display: flex;
+            gap: 15px;
+            align-self: flex-end;
+            margin-bottom: 20px;
+        }
+
+        .btn-galaxy {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            color: rgba(255, 255, 255, 0.6);
+            padding: 12px 24px;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+            font-size: 0.9rem;
+            font-family: 'Outfit', sans-serif;
+            letter-spacing: 1px;
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-galaxy::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transition: 0.5s;
+        }
+
+        .btn-galaxy:hover::before {
+            left: 100%;
+        }
+
+        .btn-galaxy:hover,
+        .btn-galaxy.active {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.4);
+            color: #fff;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.15);
+            transform: translateY(-2px);
+        }
+
+        .back-btn {
+            position: absolute;
+            bottom: 40px;
+            left: 40px;
+            pointer-events: auto;
+            text-decoration: none;
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: color 0.3s;
+        }
+
+        .back-btn:hover {
+            color: #fff;
+        }
+
+        /* Tooltip Customization */
+        .galaxy-tooltip {
+            background: rgba(10, 10, 15, 0.9) !important;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border-radius: 8px;
+            padding: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: opacity 1s ease;
+        }
+
+        .loader {
+            width: 40px;
+            height: 40px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 1s infinite linear;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Loading Screen -->
+    <div id="loading" class="loading-overlay">
+        <div class="loader"></div>
+    </div>
+
+    <!-- Background -->
+    <div class="universe-bg">
+        <div class="star-field"></div>
+    </div>
+
+    <!-- 3D Graph -->
+    <div id="galaxy-chart"></div>
+
+    <!-- UI Overlay -->
+    <div class="interface-layer">
+        <div class="header-panel fade-in-down">
+            <h1>文学星图</h1>
+            <span class="subtitle">Intertextuality Galaxy</span>
+        </div>
+
+        <a href="{{ url_for('index') }}" class="back-btn fade-in-up">
+            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                    d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            返回主页
+        </a>
+
+        <div class="controls-panel fade-in-up">
+            <button class="btn-galaxy active" onclick="setGalaxyMode('force')">
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                </svg>
+                引力场 (Gravity)
+            </button>
+            <button class="btn-galaxy" onclick="setGalaxyMode('circular')">
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                星环 (Orbit)
+            </button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script>
+        const chartDom = document.getElementById('galaxy-chart');
+        const myChart = echarts.init(chartDom);
+        const galaxyData = {{ galaxy_data | tojson | safe }};
+
+        // Remove loading screen
+        window.onload = function () {
+            setTimeout(() => {
+                document.getElementById('loading').style.opacity = '0';
+                setTimeout(() => document.getElementById('loading').remove(), 1000);
+            }, 800);
+        };
+
+        function renderGalaxy(layout) {
+            // Enhanced visual data processing
+            const nodes = galaxyData.nodes.map(node => ({
+                ...node,
+                symbolSize: Math.max(node.symbolSize * 1.5, 8),
+                itemStyle: {
+                    color: node.category === '诗歌' ? '#ff9a9e' :
+                        node.category === '散文' ? '#a18cd1' : '#fbc2eb',
+                    shadowBlur: 20,
+                    shadowColor: node.category === '诗歌' ? 'rgba(255, 154, 158, 0.5)' : 'rgba(161, 140, 209, 0.5)'
+                },
+                label: {
+                    show: true, // Show label for all nodes
+                    color: 'rgba(255,255,255,0.7)',
+                    fontFamily: 'Noto Serif SC',
+                    fontSize: 10,
+                    position: 'right'
+                }
+            }));
+
+            const option = {
+                backgroundColor: 'transparent',
+                tooltip: {
+                    trigger: 'item',
+                    backgroundColor: 'rgba(20, 20, 30, 0.8)',
+                    borderColor: 'rgba(255,255,255,0.1)',
+                    textStyle: { color: '#eee', fontFamily: 'Outfit' },
+                    extraCssText: 'box-shadow: 0 8px 32px rgba(0,0,0,0.5); backdrop-filter: blur(10px);',
+                    formatter: function (params) {
+                        if (params.dataType === 'node') {
+                            return `<div style="text-align:center; font-weight:600; margin-bottom:5px; color:#fff">${params.data.name}</div>
+                                    <span style="font-size:12px; opacity:0.7;">${params.data.category} · ${params.data.value} 字</span>`;
+                        }
+                        return `<span style="color:#aaa">${params.data.source}</span> <span style="color:#fff">↔</span> <span style="color:#aaa">${params.data.target}</span><br/>
+                                <span style="font-size:12px; opacity:0.7;">共现关联度: ${params.data.value}</span>`;
+                    }
+                },
+                series: [{
+                    type: 'graph',
+                    layout: layout,
+                    data: nodes,
+                    links: galaxyData.links,
+                    categories: galaxyData.categories,
+                    roam: true,
+                    draggable: true,
+                    lineStyle: {
+                        color: 'rgba(100, 240, 255, 0.4)', // Bright Cyan for contrast
+                        curveness: 0.3,
+                        width: 1.5 // Thicker line
+                    },
+                    emphasis: {
+                        focus: 'adjacency',
+                        itemStyle: {
+                            shadowBlur: 30,
+                            shadowColor: '#fff'
+                        },
+                        lineStyle: {
+                            width: 3,
+                            color: '#00ffff', // Full Cyan
+                            opacity: 1
+                        },
+                        label: { show: true, color: '#fff' }
+                    },
+                    force: {
+                        repulsion: 400,
+                        gravity: 0.05,
+                        edgeLength: [50, 400],
+                        friction: 0.6
+                    }
+                }],
+                animationDuration: 2000,
+                animationEasingUpdate: 'quinticInOut'
+            };
+            myChart.setOption(option);
+        }
+
+        if (galaxyData && galaxyData.nodes.length > 0) {
+            renderGalaxy('force');
+        } else {
+            document.getElementById('galaxy-chart').innerHTML =
+                '<div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); color:rgba(255,255,255,0.3); letter-spacing:2px;">暂无星系数据 / NO DATA</div>';
+        }
+
+        function setGalaxyMode(mode) {
+            document.querySelectorAll('.btn-galaxy').forEach(b => b.classList.remove('active'));
+            event.currentTarget.classList.add('active');
+            renderGalaxy(mode);
+        }
+
+        window.addEventListener('resize', () => myChart.resize());
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ work.title }} — 阅读</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #faf8f4;
+            --text: #2c2c2c;
+            --meta: #999;
+            --border: #e0dbd2;
+            --accent: #8b5e3c;
+            --highlight-bg: rgba(139, 94, 60, 0.12);
+            --highlight-border: rgba(139, 94, 60, 0.4);
+            --panel-bg: #fffefb;
+            --panel-border: #e8e2d8;
+        }
+
+        body.dark-mode {
+            --bg: #1a1a1c;
+            --text: #d1c7b7;
+            --meta: #706a60;
+            --border: #3a3432;
+            --accent: #c9a96e;
+            --highlight-bg: rgba(201, 169, 110, 0.15);
+            --highlight-border: rgba(201, 169, 110, 0.5);
+            --panel-bg: #232224;
+            --panel-border: #3a3432;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Noto Serif SC', 'Songti SC', serif;
+            min-height: 100vh;
+            transition: background 0.4s, color 0.4s;
+        }
+
+        /* ─── Comment Popup ──────────────────────────────── */
+        .comment-popup {
+            position: fixed;
+            z-index: 2000;
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 14px;
+            padding: 18px 20px;
+            width: 300px;
+            box-shadow: 0 8px 40px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06);
+            animation: popupIn 0.18s ease-out;
+            display: none;
+        }
+
+        @keyframes popupIn {
+            from { opacity: 0; transform: translateY(6px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .popup-quote {
+            font-size: 0.8rem;
+            color: var(--meta);
+            font-style: italic;
+            padding: 8px 12px;
+            background: var(--bg);
+            border-left: 2px solid var(--accent);
+            border-radius: 0 6px 6px 0;
+            margin-bottom: 12px;
+            line-height: 1.5;
+            max-height: 60px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .popup-textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--bg);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            resize: none;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .popup-textarea:focus { border-color: var(--accent); }
+
+        .popup-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .popup-btn {
+            padding: 6px 16px;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            cursor: pointer;
+            border: none;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+
+        .popup-btn-cancel {
+            background: transparent;
+            color: var(--meta);
+        }
+
+        .popup-btn-cancel:hover { color: var(--text); }
+
+        .popup-btn-save {
+            background: var(--accent);
+            color: #fff;
+        }
+
+        .popup-btn-save:hover { opacity: 0.85; }
+
+        /* ─── Comment List Panel ─────────────────────────── */
+        .comment-panel {
+            position: fixed;
+            left: -360px;
+            top: 0;
+            width: 340px;
+            height: 100vh;
+            background: var(--panel-bg);
+            border-right: 1px solid var(--panel-border);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            transition: left 0.3s ease;
+            box-shadow: 4px 0 20px rgba(0,0,0,0.06);
+        }
+
+        .comment-panel.open { left: 0; }
+
+        /* Sentence Panel */
+        #sentence-panel {
+            position: fixed !important;
+            right: -390px !important;
+            top: 0 !important;
+            left: auto !important;
+            width: 380px !important;
+            height: 100vh !important;
+            background: var(--panel-bg) !important;
+            border-left: 1px solid var(--panel-border) !important;
+            z-index: 9999 !important;
+            display: flex !important;
+            flex-direction: column;
+            transition: right 0.3s ease;
+            box-shadow: -4px 0 20px rgba(0,0,0,0.06);
+            overflow: hidden;
+        }
+        #sentence-panel.open { right: 0 !important; }
+
+        .sentence-stats {
+            padding: 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            background: var(--highlight-bg);
+        }
+        .sentence-stats .stats-row {
+            display: flex;
+            justify-content: space-between;
+            width: 45%;
+            font-size: 0.8rem;
+        }
+        .sentence-stats .stats-row span:first-child { color: var(--meta); }
+        .sentence-stats .stats-row span:last-child { font-weight: 600; color: var(--accent); }
+
+        .sentence-ecg {
+            height: 120px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(var(--bg) 1px, transparent 1px),
+                        linear-gradient(90deg, var(--bg) 1px, transparent 1px);
+            background-size: 20px 20px;
+            background-color: var(--panel-bg);
+        }
+        .sentence-ecg canvas { width: 100%; height: 100%; }
+
+        .sentence-table {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            min-height: 200px;
+        }
+        .sentence-table .table-header {
+            display: grid;
+            grid-template-columns: 50px 55px 1fr;
+            padding: 12px 16px;
+            font-size: 0.75rem;
+            color: var(--meta);
+            border-bottom: 1px solid var(--border);
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+            background: var(--panel-bg);
+        }
+        .sentence-table .table-row {
+            display: grid;
+            grid-template-columns: 50px 55px 1fr;
+            padding: 8px 16px;
+            font-size: 0.8rem;
+            border-bottom: 1px solid var(--border-light);
+            align-items: center;
+        }
+        .sentence-table .table-row:nth-child(odd) { background: var(--highlight-bg); }
+        .sentence-table .table-row span:first-child { color: var(--meta); font-size: 0.75rem; }
+        .sentence-table .table-row span:nth-child(2) { font-weight: 600; color: var(--accent); font-size: 0.75rem; }
+        .sentence-table .table-row span:last-child { 
+            white-space: nowrap; 
+            overflow: hidden; 
+            text-overflow: ellipsis; 
+            max-width: 200px;
+            color: var(--text);
+            font-size: 0.8rem;
+        }
+        
+        .sentence-table .empty-panel {
+            padding: 40px 20px;
+            text-align: center;
+            color: var(--meta);
+            font-size: 0.9rem;
+        }
+
+        .panel-header {
+            padding: 20px 18px 14px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .panel-header h3 {
+            font-size: 0.95rem;
+            font-weight: 400;
+            color: var(--text);
+        }
+
+        .panel-close {
+            background: none;
+            border: none;
+            font-size: 1.2rem;
+            cursor: pointer;
+            color: var(--meta);
+            padding: 2px 6px;
+        }
+
+        .panel-close:hover { color: var(--text); }
+
+        .panel-clear {
+            padding: 6px 14px;
+            background: transparent;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 0.75rem;
+            color: var(--meta);
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.15s;
+            margin: 0 18px 0;
+        }
+
+        .panel-clear:hover { border-color: #c0392b; color: #c0392b; }
+
+        .panel-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px 18px;
+        }
+
+        .panel-list::-webkit-scrollbar { width: 4px; }
+        .panel-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+        .comment-card {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.15s;
+            position: relative;
+        }
+
+        .comment-card:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+
+        .comment-card-quote {
+            font-size: 0.75rem;
+            color: var(--meta);
+            font-style: italic;
+            margin-bottom: 6px;
+            line-height: 1.4;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .comment-card-text {
+            font-size: 0.88rem;
+            color: var(--text);
+            line-height: 1.6;
+        }
+
+        .comment-card-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .card-action-btn {
+            background: none;
+            border: none;
+            font-size: 0.72rem;
+            color: var(--meta);
+            cursor: pointer;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: inherit;
+        }
+
+        .card-action-btn:hover { background: var(--border); color: var(--text); }
+        .card-action-btn.del:hover { color: #c0392b; }
+
+        .empty-panel {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--meta);
+            font-size: 0.85rem;
+            line-height: 1.6;
+        }
+
+        /* ─── Reading Layout ─────────────────────────────── */
+        .reading-wrap {
+            max-width: 640px;
+            margin: 0 auto;
+            padding: 80px 24px 120px;
+        }
+
+        .reading-header {
+            position: relative;
+            text-align: center;
+            margin-bottom: 48px;
+            padding-bottom: 32px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .reading-close {
+            position: absolute;
+            top: 0;
+            right: 0;
+            background: none;
+            border: none;
+            color: var(--meta);
+            cursor: pointer;
+            padding: 4px 10px;
+            font-size: 1.5rem;
+            line-height: 1;
+            border-radius: 6px;
+            transition: color 0.15s, background 0.15s;
+        }
+
+        .reading-close:hover { color: var(--text); background: rgba(0,0,0,0.05); }
+        body.dark-mode .reading-close:hover { background: rgba(255,255,255,0.06); }
+
+        .reading-title {
+            font-size: 2rem;
+            font-weight: 600;
+            line-height: 1.4;
+            margin-bottom: 12px;
+        }
+
+        .reading-meta {
+            font-size: 0.78rem;
+            color: var(--meta);
+            font-family: system-ui, sans-serif;
+            display: flex;
+            justify-content: center;
+            gap: 16px;
+        }
+
+        .reading-body {
+            font-size: 1.15rem;
+            line-height: 2.2;
+            letter-spacing: 0.03em;
+            white-space: pre-wrap;
+            word-break: break-word;
+            user-select: text;
+        }
+
+        .reading-body p { text-indent: 2em; margin-bottom: 0.5em; }
+
+        /* Highlights in text */
+        .hl-mark {
+            background: var(--highlight-bg);
+            border-bottom: 1.5px solid var(--highlight-border);
+            border-radius: 2px;
+            cursor: pointer;
+            transition: filter 0.15s;
+        }
+
+        .hl-mark:hover { filter: brightness(0.92); }
+
+        /* ─── Hover Tooltip ────────────────────────────── */
+        .hl-tooltip {
+            position: fixed;
+            z-index: 3000;
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 14px 18px;
+            width: 260px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06);
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(4px);
+            transition: opacity 0.15s ease, transform 0.15s ease;
+        }
+
+        .hl-tooltip.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .tooltip-quote {
+            font-size: 0.72rem;
+            color: var(--meta);
+            font-style: italic;
+            margin-bottom: 6px;
+            line-height: 1.5;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .tooltip-note {
+            font-size: 0.88rem;
+            color: var(--text);
+            line-height: 1.7;
+        }
+
+        /* ─── Toolbar ───────────────────────────────────── */
+        .reading-toolbar {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 6px;
+            padding: 8px 14px;
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 24px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            opacity: 0.15;
+            transition: opacity 0.3s;
+            z-index: 100;
+        }
+
+        .reading-toolbar:hover { opacity: 1; }
+
+        .reading-btn {
+            background: none;
+            border: none;
+            padding: 6px 12px;
+            cursor: pointer;
+            color: var(--meta);
+            font-size: 0.78rem;
+            font-family: system-ui, sans-serif;
+            border-radius: 16px;
+            transition: color 0.15s, background 0.15s;
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .reading-btn:hover { color: var(--text); background: rgba(0,0,0,0.04); }
+        body.dark-mode .reading-btn:hover { background: rgba(255,255,255,0.06); }
+
+        .reading-progress {
+            position: fixed;
+            top: 0; left: 0;
+            height: 2px;
+            background: var(--accent);
+            opacity: 0.4;
+            z-index: 100;
+            transition: width 0.1s;
+        }
+
+        /* Font size */
+        .size-sm .reading-body { font-size: 1rem; line-height: 2; }
+        .size-md .reading-body { font-size: 1.15rem; line-height: 2.2; }
+        .size-lg .reading-body { font-size: 1.35rem; line-height: 2.4; }
+
+        /* Dark mode toggle in toolbar */
+        .reading-btn svg { width: 14px; height: 14px; }
+
+        /* Comment count badge */
+        .comment-badge {
+            position: fixed;
+            bottom: 30px;
+            left: 24px;
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-family: system-ui, sans-serif;
+            cursor: pointer;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+            opacity: 0.2;
+            transition: opacity 0.3s;
+            z-index: 100;
+            display: none;
+        }
+
+        .comment-badge:hover { opacity: 1; }
+        .comment-badge.show { opacity: 0.85; display: flex; align-items: center; gap: 6px; }
+
+        /* Adjust wrap when panel is open */
+        body.panel-open .reading-wrap {
+            padding-left: 360px;
+            transition: padding-left 0.3s ease;
+        }
+
+        /* Adjust wrap when sentence panel is open - do NOT shrink content, just overlay */
+        body.sentence-panel-open .reading-wrap {
+            /* No padding change - panel overlays from right */
+        }
+
+        @media (max-width: 768px) {
+            body.panel-open .reading-wrap { padding-left: 24px; }
+            body.sentence-panel-open .reading-wrap { padding-right: 0; }
+            .comment-panel { width: 85vw; left: -85vw; }
+            #sentence-panel { width: 85vw; right: -85vw; }
+            #sentence-panel.open { right: 0; }
+        }
+    </style>
+</head>
+
+<body class="size-md" id="body">
+
+    <div class="reading-progress" id="progress"></div>
+
+    <!-- Comment Panel (Left Side) -->
+    <div class="comment-panel" id="comment-panel">
+        <div class="panel-header">
+            <h3>阅读笔记</h3>
+            <button class="panel-close" onclick="togglePanel()">×</button>
+        </div>
+        <button class="panel-clear" onclick="clearAllComments()" id="clear-btn" style="display:none;">清空全部</button>
+        <div class="panel-list" id="panel-list">
+            <div class="empty-panel">选中一段文字<br>写下一句评论</div>
+        </div>
+    </div>
+
+    <!-- Sentence Panel (Right Side) -->
+    <div class="comment-panel" id="sentence-panel">
+        <div class="panel-header">
+            <h3>句子统计</h3>
+            <button class="panel-close" onclick="toggleSentencePanel()">×</button>
+        </div>
+        <div class="sentence-stats" id="sentence-stats">
+            <div class="stats-row"><span id="label-total">句子总数</span><span id="total-sentences">加载中...</span></div>
+            <div class="stats-row"><span>最长句</span><span id="max-chars">-</span></div>
+            <div class="stats-row"><span>最短句</span><span id="min-chars">-</span></div>
+            <div class="stats-row"><span>平均句长</span><span id="avg-chars">-</span></div>
+            <div class="stats-row"><span>总字数</span><span id="total-chars">-</span></div>
+        </div>
+        <div class="sentence-ecg" id="sentence-ecg">
+            <canvas id="ecg-canvas"></canvas>
+        </div>
+        <div class="sentence-table" id="sentence-table-container">
+            <div class="table-header">
+                <span>序号</span>
+                <span>字数</span>
+                <span>句子</span>
+            </div>
+            <div class="table-body" id="sentence-table-body">
+                <div class="empty-panel" id="sentence-loading">正在加载句子数据...</div>
+            </div>
+        </div>
+                <span>句子</span>
+            </div>
+            <div class="table-body" id="sentence-table-body">
+            </div>
+        </div>
+    </div>
+
+    <!-- Comment Popup (appears near selection) -->
+    <div class="comment-popup" id="comment-popup">
+        <div class="popup-quote" id="popup-quote"></div>
+        <textarea class="popup-textarea" id="popup-input" rows="3" placeholder="写下你的评论……"></textarea>
+        <div class="popup-actions">
+            <button class="popup-btn popup-btn-cancel" onclick="closePopup()">取消</button>
+            <button class="popup-btn popup-btn-save" onclick="saveComment()">保存</button>
+        </div>
+    </div>
+
+    <!-- Hover Tooltip -->
+    <div class="hl-tooltip" id="hl-tooltip">
+        <div class="tooltip-quote" id="tooltip-quote"></div>
+        <div class="tooltip-note" id="tooltip-note"></div>
+    </div>
+
+    <!-- Comment Badge -->
+    <button class="comment-badge" id="comment-badge" onclick="togglePanel()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px">
+            <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
+        </svg>
+        <span id="badge-count">0</span> 条笔记
+    </button>
+
+    <!-- Main Reading Area -->
+    <div class="reading-wrap">
+        <div class="reading-header">
+            <button class="reading-close" onclick="history.back()" title="退出阅读">×</button>
+            <h1 class="reading-title">{{ work.title }}</h1>
+            <div class="reading-meta">
+                <span>{{ work.category or work.type }}</span>
+                <span>{{ work.char_count }} 字</span>
+                {% if work.writing_date %}<span>{{ work.writing_date }}</span>{% endif %}
+            </div>
+        </div>
+        <div class="reading-body" id="reading-body">{{ work.content }}</div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="reading-toolbar">
+        <a href="{{ url_for('work_detail', work_id=work.id) }}" class="reading-btn" title="返回编辑">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            编辑
+        </a>
+        <button class="reading-btn" onclick="changeSize(-1)" title="缩小">A-</button>
+        <button class="reading-btn" onclick="changeSize(1)" title="放大">A+</button>
+        <button class="reading-btn" onclick="toggleTheme()" title="切换主题" id="theme-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+        </button>
+        <button class="reading-btn" onclick="togglePanel()" title="阅读笔记" id="panel-toggle-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+            笔记
+        </button>
+        <button class="reading-btn" onclick="toggleSentencePanel()" title="句子统计" id="sentence-toggle-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 12c0-3 2-6 4-6s4 4 6 4 4-6 6-6"/></svg>
+            句子
+        </button>
+        <a href="{{ url_for('library') }}" class="reading-btn">返回</a>
+    </div>
+
+    <!-- Hidden data -->
+    <script>
+        const WORK_ID = "{{ work.id }}";
+        const RAW_CONTENT = {{ work.content | tojson | safe }};
+        const EXISTING_ANNOTATIONS = {{ work.annotations | tojson | safe if work.annotations else '[]' }};
+    </script>
+
+    <script>
+        // ─── State ─────────────────────────────────────────────
+        let comments = EXISTING_ANNOTATIONS.filter(a => a.type === 'reading_comment');
+        let currentSelection = null;
+        let editingId = null;
+        let isDark = localStorage.getItem('reading_theme') === 'dark';
+
+        // ─── Init ──────────────────────────────────────────────
+        function init() {
+            applyTheme();
+            renderHighlights();
+            renderPanel();
+            updateBadge();
+            document.addEventListener('mouseup', handleSelection);
+            document.addEventListener('mouseover', handleHover);
+            document.addEventListener('mouseout', function(e) {
+                if (!e.target.closest('.hl-mark')) hideTooltip();
+            });
+        }
+
+        // ─── Theme ─────────────────────────────────────────────
+        function toggleTheme() {
+            isDark = !isDark;
+            localStorage.setItem('reading_theme', isDark ? 'dark' : 'light');
+            applyTheme();
+        }
+
+        function applyTheme() {
+            document.getElementById('body').classList.toggle('dark-mode', isDark);
+        }
+
+        // ─── Font Size ───────────────────────────────────────────
+        let currentSize = localStorage.getItem('reading_size') || 'md';
+        document.getElementById('body').className = 'size-' + currentSize + (isDark ? ' dark-mode' : '');
+
+        function changeSize(dir) {
+            const sizes = ['sm', 'md', 'lg'];
+            let idx = sizes.indexOf(currentSize);
+            idx = Math.max(0, Math.min(sizes.length - 1, idx + dir));
+            currentSize = sizes[idx];
+            document.getElementById('body').className = 'size-' + currentSize + (isDark ? ' dark-mode' : '');
+            localStorage.setItem('reading_size', currentSize);
+        }
+
+        // ─── Progress Bar ────────────────────────────────────────
+        window.addEventListener('scroll', () => {
+            const scrollTop = window.scrollY;
+            const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+            const pct = docHeight > 0 ? (scrollTop / docHeight) * 100 : 0;
+            document.getElementById('progress').style.width = pct + '%';
+        });
+
+        // ─── Panel ──────────────────────────────────────────────
+        function togglePanel() {
+            const panel = document.getElementById('comment-panel');
+            const body = document.getElementById('body');
+            panel.classList.toggle('open');
+            body.classList.toggle('panel-open', panel.classList.contains('open'));
+        }
+
+        // ─── Sentence Panel ────────────────────────────────────
+        let sentenceDataLoaded = false;
+        async function toggleSentencePanel() {
+            const panel = document.getElementById('sentence-panel');
+            const body = document.getElementById('body');
+            const isOpen = panel.classList.toggle('open');
+            console.log('Sentence panel toggled, isOpen:', isOpen);
+            // Use different class for right-side panel
+            body.classList.toggle('sentence-panel-open', isOpen);
+            
+            if (!sentenceDataLoaded && isOpen) {
+                console.log('Loading sentence data...');
+                await loadSentenceData();
+            }
+        }
+
+        async function loadSentenceData() {
+            try {
+                console.log('Loading sentence data for:', WORK_ID);
+                const res = await fetch(`/api/analysis/sentences/${WORK_ID}`);
+                const data = await res.json();
+                console.log('API response:', data);
+                if (data.success && data.sentences) {
+                    renderSentenceData(data);
+                    sentenceDataLoaded = true;
+                } else {
+                    console.error('API error:', data.error);
+                }
+            } catch (e) {
+                console.error('加载句子数据失败', e);
+            }
+        }
+
+        function renderSentenceData(data) {
+            console.log('Rendering sentence data:', data);
+            const { stats, sentences } = data;
+            
+            // Update stats
+            document.getElementById('total-sentences').textContent = stats.total;
+            document.getElementById('max-chars').textContent = stats.max + '字';
+            document.getElementById('min-chars').textContent = stats.min + '字';
+            document.getElementById('avg-chars').textContent = stats.avg + '字';
+            document.getElementById('total-chars').textContent = stats.total_chars + '字';
+            
+            // Render table
+            const tbody = document.getElementById('sentence-table-body');
+            if (sentences && sentences.length > 0) {
+                tbody.innerHTML = sentences.map((s, i) => 
+                    `<div class="table-row">
+                        <span>${i + 1}</span>
+                        <span>${s.chars}</span>
+                        <span title="${s.full || s.text}">${s.text}</span>
+                    </div>`
+                ).join('');
+            } else {
+                tbody.innerHTML = '<div class="empty-panel">没有句子数据</div>';
+            }
+            
+            // Render ECG
+            drawECG(sentences);
+        }
+
+        function drawECG(sentences) {
+            if (!sentences || sentences.length === 0) return;
+            
+            const canvas = document.getElementById('ecg-canvas');
+            if (!canvas) return;
+            
+            const ctx = canvas.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width === 0 || rect.height === 0) return;
+            
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+            
+            const w = rect.width;
+            const h = rect.height;
+            const chars = sentences.map(s => s.chars);
+            if (chars.length === 0) return;
+            
+            const maxChar = Math.max(...chars);
+            const minChar = Math.min(...chars);
+            const range = maxChar - minChar || 1;
+            
+            ctx.clearRect(0, 0, w, h);
+            ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#8b5e3c';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            
+            const step = w / (chars.length - 1 || 1);
+            chars.forEach((char, i) => {
+                const x = i * step;
+                const y = h - ((char - minChar) / range) * (h * 0.7) - h * 0.1;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+            
+            // Draw points
+            ctx.fillStyle = ctx.strokeStyle;
+            chars.forEach((char, i) => {
+                const x = i * step;
+                const y = h - ((char - minChar) / range) * (h * 0.7) - h * 0.1;
+                ctx.beginPath();
+                ctx.arc(x, y, 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function updateBadge() {
+            const badge = document.getElementById('comment-badge');
+            const count = document.getElementById('badge-count');
+            const clearBtn = document.getElementById('clear-btn');
+            if (comments.length > 0) {
+                badge.classList.add('show');
+                count.textContent = comments.length;
+                clearBtn.style.display = 'block';
+            } else {
+                badge.classList.remove('show');
+                clearBtn.style.display = 'none';
+            }
+        }
+
+        // ─── Render Highlights ───────────────────────────────────
+        function escapeHtml(t) {
+            if (!t) return '';
+            return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        }
+
+        function renderHighlights() {
+            const body = document.getElementById('reading-body');
+            if (comments.length === 0) {
+                body.innerHTML = RAW_CONTENT.replace(/\n/g, '<br>');
+                return;
+            }
+            const sorted = [...comments].sort((a, b) => a.start - b.start);
+            let html = '', lastIdx = 0;
+            sorted.forEach(c => {
+                if (c.start < lastIdx) return;
+                html += escapeHtml(RAW_CONTENT.substring(lastIdx, c.start)).replace(/\n/g, '<br>');
+                const txt = RAW_CONTENT.substring(c.start, c.end).replace(/\n/g, '<br>');
+                html += `<span class="hl-mark" data-id="${c.id}" onclick="focusComment('${c.id}')">${txt}</span>`;
+                lastIdx = c.end;
+            });
+            html += escapeHtml(RAW_CONTENT.substring(lastIdx)).replace(/\n/g, '<br>');
+            body.innerHTML = html;
+        }
+
+        // ─── Render Panel ────────────────────────────────────────
+        function renderPanel() {
+            const list = document.getElementById('panel-list');
+            if (comments.length === 0) {
+                list.innerHTML = '<div class="empty-panel">选中一段文字<br>写下一句评论</div>';
+                return;
+            }
+            const sorted = [...comments].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+            list.innerHTML = sorted.map(c => {
+                const quote = escapeHtml((c.text || '').substring(0, 60)) + ((c.text || '').length > 60 ? '…' : '');
+                const note = escapeHtml(c.note || '');
+                const date = (c.updated_at || '').split(' ')[0];
+                return `
+                    <div class="comment-card" id="card-${c.id}" onclick="focusComment('${c.id}')">
+                        <div class="comment-card-quote">"${quote}"</div>
+                        ${note ? `<div class="comment-card-text">${note}</div>` : ''}
+                        <div class="comment-card-actions">
+                            <button class="card-action-btn" onclick="event.stopPropagation(); editComment('${c.id}')">编辑</button>
+                            <button class="card-action-btn del" onclick="event.stopPropagation(); deleteComment('${c.id}')">删除</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function focusComment(id) {
+            const mark = document.querySelector(`[data-id="${id}"]`);
+            if (mark) mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const card = document.getElementById('card-' + id);
+            if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        // ─── Selection & Popup ───────────────────────────────────
+        function getOffset(node, offset) {
+            let cur = 0, found = false;
+            function walk(n) {
+                if (found) return;
+                if (n === node) { if (n.nodeType === Node.TEXT_NODE) cur += offset; found = true; return; }
+                if (n.nodeType === Node.TEXT_NODE) cur += n.textContent.length;
+                else if (n.nodeName === 'BR') cur += 1;
+                else if (n.childNodes) for (let i = 0; i < n.childNodes.length; i++) { walk(n.childNodes[i]); if (found) return; }
+            }
+            walk(document.getElementById('reading-body'));
+            return found ? cur : -1;
+        }
+
+        function handleSelection(e) {
+            const popup = document.getElementById('comment-popup');
+            hideTooltip();
+            if (popup.style.display === 'flex') return;
+
+            const sel = window.getSelection();
+            if (!sel || !sel.toString().trim()) return;
+
+            const body = document.getElementById('reading-body');
+            if (!body.contains(sel.anchorNode)) return;
+
+            const text = sel.toString().trim();
+            if (text.length < 2) return;
+
+            try {
+                const range = sel.getRangeAt(0);
+                const rect = range.getBoundingClientRect();
+
+                // Calculate position
+                const popupEl = popup;
+                let left = rect.left + rect.width / 2 - 150;
+                let top = rect.top - 10;
+
+                // Keep on screen
+                if (left < 10) left = 10;
+                if (left + 300 > window.innerWidth - 10) left = window.innerWidth - 310;
+                if (top < 10) top = rect.bottom + 10;
+
+                popupEl.style.left = left + 'px';
+                popupEl.style.top = top + 'px';
+                popupEl.style.display = 'flex';
+
+                document.getElementById('popup-quote').textContent = text.substring(0, 80) + (text.length > 80 ? '…' : '');
+                document.getElementById('popup-input').value = '';
+                document.getElementById('popup-input').focus();
+
+                const start = getOffset(range.startContainer, range.startOffset);
+                const end = getOffset(range.endContainer, range.endOffset);
+                currentSelection = { start: Math.max(0, start), end: end, text };
+                editingId = null;
+
+                sel.removeAllRanges();
+            } catch (e) { console.error(e); }
+        }
+
+        function closePopup() {
+            document.getElementById('comment-popup').style.display = 'none';
+            currentSelection = null;
+            editingId = null;
+        }
+
+        // ─── Hover Tooltip ───────────────────────────────────────
+        let tooltipTimer = null;
+
+        function handleHover(e) {
+            const tooltip = document.getElementById('hl-tooltip');
+            const target = e.target.closest('.hl-mark');
+            if (!target) {
+                hideTooltip();
+                return;
+            }
+            const id = target.dataset.id;
+            const c = comments.find(x => x.id === id);
+            if (!c) return;
+
+            clearTimeout(tooltipTimer);
+
+            const quote = (c.text || '').substring(0, 60) + ((c.text || '').length > 60 ? '…' : '');
+            document.getElementById('tooltip-quote').textContent = '"' + quote + '"';
+            document.getElementById('tooltip-note').textContent = c.note || '';
+
+            const rect = target.getBoundingClientRect();
+            let left = rect.left + rect.width / 2 - 130;
+            let top = rect.bottom + 10;
+
+            if (left < 10) left = 10;
+            if (left + 260 > window.innerWidth - 10) left = window.innerWidth - 270;
+            if (top + 120 > window.innerHeight) top = rect.top - 130;
+
+            tooltip.style.left = left + 'px';
+            tooltip.style.top = top + 'px';
+
+            tooltipTimer = setTimeout(() => {
+                tooltip.classList.add('visible');
+            }, 120);
+        }
+
+        function hideTooltip() {
+            clearTimeout(tooltipTimer);
+            document.getElementById('hl-tooltip').classList.remove('visible');
+        }
+
+        async function saveComment() {
+            const note = document.getElementById('popup-input').value.trim();
+            if (!note) { closePopup(); return; }
+
+            const btn = document.querySelector('.popup-btn-save');
+            btn.textContent = '…';
+            btn.disabled = true;
+
+            try {
+                let res;
+                if (editingId) {
+                    const fd = new FormData();
+                    fd.append('note', note);
+                    fd.append('type', 'reading_comment');
+                    res = await fetch(`/work/${WORK_ID}/annotation/${editingId}/edit`, {
+                        method: 'POST',
+                        body: fd
+                    });
+                } else {
+                    if (!currentSelection) return;
+                    const fd2 = new FormData();
+                    fd2.append('start', currentSelection.start);
+                    fd2.append('end', currentSelection.end);
+                    fd2.append('text', currentSelection.text);
+                    fd2.append('note', note);
+                    fd2.append('type', 'reading_comment');
+                    res = await fetch(`/work/${WORK_ID}/annotate`, {
+                        method: 'POST',
+                        body: fd2
+                    });
+                }
+                const data = await res.json();
+                if (data.success) {
+                    if (editingId) {
+                        const idx = comments.findIndex(c => c.id === editingId);
+                        if (idx >= 0) comments[idx] = data.annotation;
+                    } else {
+                        comments.push(data.annotation);
+                    }
+                    renderHighlights();
+                    renderPanel();
+                    updateBadge();
+                    closePopup();
+                }
+            } catch (e) { console.error(e); }
+            btn.textContent = '保存';
+            btn.disabled = false;
+        }
+
+        function editComment(id) {
+            const c = comments.find(x => x.id === id);
+            if (!c) return;
+            editingId = id;
+            const popup = document.getElementById('comment-popup');
+            popup.style.display = 'flex';
+            popup.style.left = '50%';
+            popup.style.top = '30%';
+            popup.style.transform = 'translateX(-50%)';
+            document.getElementById('popup-quote').textContent = (c.text || '').substring(0, 80);
+            document.getElementById('popup-input').value = c.note || '';
+            document.getElementById('popup-input').focus();
+        }
+
+        async function deleteComment(id) {
+            if (!confirm('确定删除这条笔记？')) return;
+            try {
+                await fetch(`/work/${WORK_ID}/annotation/${id}/delete`, { method: 'POST' });
+                comments = comments.filter(c => c.id !== id);
+                renderHighlights();
+                renderPanel();
+                updateBadge();
+            } catch (e) { console.error(e); }
+        }
+
+        async function clearAllComments() {
+            if (!confirm('确定清空全部阅读笔记？此操作不可撤销。')) return;
+            try {
+                for (const c of comments) {
+                    await fetch(`/work/${WORK_ID}/annotation/${c.id}/delete`, { method: 'POST' });
+                }
+                comments = [];
+                renderHighlights();
+                renderPanel();
+                updateBadge();
+            } catch (e) { console.error(e); }
+        }
+
+        // Keyboard
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closePopup();
+            if (e.key === 'Enter' && e.ctrlKey && document.getElementById('comment-popup').style.display === 'flex') {
+                saveComment();
+            }
+        });
+
+        init();
+    </script>
+</body>
+</html>

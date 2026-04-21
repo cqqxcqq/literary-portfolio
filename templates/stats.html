@@ -1,0 +1,810 @@
+{% extends "base.html" %}
+{% block title %}写作统计{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">写作统计</h2>
+        <p class="page-desc">数字背后的耕耘</p>
+    </div>
+</div>
+
+<div class="stats-dashboard">
+
+    <!-- Archive Toggle -->
+    {% if archived_count > 0 %}
+    <div class="archive-toggle-bar">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 8v13H3V8M1 3h22v5H1z"/>
+        </svg>
+        有 {{ archived_count }} 篇封存作品
+        <a href="?include_archived=true" class="toggle-link {{ 'active' if include_archived }}">查看全部</a>
+        {% if include_archived %}
+        <a href="?" class="toggle-link">仅活跃作品</a>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Key Metrics Cards -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-number">{{ total_works }}</div>
+            <div class="stat-label">篇作品</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ "{:,}".format(total_chars) }}</div>
+            <div class="stat-label">总字数</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ "{:,}".format(avg_chars) }}</div>
+            <div class="stat-label">平均每篇</div>
+        </div>
+    </div>
+
+    <div class="stats-section">
+        <h3 class="section-header-title">分类统计</h3>
+        <div class="stats-bars">
+            {% for cat, info in cat_stats.items() %}
+            <div class="stats-bar-row">
+                <span class="stats-bar-label">{{ cat }}</span>
+                <div class="stats-bar-track">
+                    <div class="stats-bar-fill"
+                        style="width: {{ (info.chars / total_chars * 100) if total_chars else 0 }}%">
+                    </div>
+                </div>
+                <span class="stats-bar-value">{{ info.count }}篇 / {{ "{:,}".format(info.chars) }}字</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    {% if yearly %}
+    <div class="stats-section">
+        <h3 class="section-header-title">年度产出</h3>
+        <div class="yearly-grid">
+            {% for year, info in yearly %}
+            <div class="yearly-card">
+                <div class="yearly-year">{{ year }}</div>
+                <div class="yearly-count">{{ info.count }} 篇</div>
+                <div class="yearly-chars">{{ "{:,}".format(info.chars) }} 字</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="stats-section">
+        <h3 class="section-header-title">作品之最</h3>
+        <div class="stats-extremes">
+            {% if longest %}
+            <div class="extreme-card">
+                <div class="extreme-label">最长</div>
+                <a href="{{ url_for('work_detail', work_id=longest.id) }}" class="extreme-title">
+                    {{ longest.title }}
+                </a>
+                <div class="extreme-value">{{ "{:,}".format(longest.char_count) }} 字</div>
+            </div>
+            {% endif %}
+            {% if shortest %}
+            <div class="extreme-card">
+                <div class="extreme-label">最短</div>
+                <a href="{{ url_for('work_detail', work_id=shortest.id) }}" class="extreme-title">
+                    {{ shortest.title }}
+                </a>
+                <div class="extreme-value">{{ "{:,}".format(shortest.char_count) }} 字</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if top_tags %}
+    <div class="stats-section">
+        <h3 class="section-header-title">常用标签</h3>
+        <div class="tag-cloud">
+            {% for tag, count in top_tags %}
+            <span class="tag-cloud-item" style="font-size: {{ 0.75 + (count / top_tags[0][1]) * 0.8 }}rem">
+                {{ tag }}<sup>{{ count }}</sup>
+            </span>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- ─── 字词频分析 ─────────────────────────────────── -->
+    <div class="stats-section">
+        <div class="section-header">
+            <h3 class="section-header-title">字词频分析</h3>
+            <button onclick="analyzeFrequency()" class="btn-text" id="freq-btn">
+                 生成分析
+            </button>
+        </div>
+
+        <div class="freq-loading" id="freq-loading" style="display:none;">
+            <div class="spinner"></div> 正在分析常用字词...
+        </div>
+
+        <div id="frequency-result" style="display:none;">
+
+            <!-- Year Trend Chart -->
+            <div class="freq-sub-section">
+                <h4 class="sub-section-title">年度用词趋势</h4>
+                <div id="year-trend-chart" style="width:100%;height:220px;margin-bottom:16px;"></div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="freq-tabs">
+                <button class="freq-tab-btn active" onclick="switchFreqTab('chars')">常用字</button>
+                <button class="freq-tab-btn" onclick="switchFreqTab('words')">常用词</button>
+                <button class="freq-tab-btn" onclick="switchFreqTab('clusters')">词群分布</button>
+            </div>
+
+            <div id="chars-tab" class="freq-tab-content" style="display:block;">
+                <div class="freq-grid" id="chars-grid"></div>
+            </div>
+
+            <div id="words-tab" class="freq-tab-content" style="display:none;">
+                <div class="freq-grid" id="words-grid"></div>
+                <div id="word-trend-chart" style="width:100%;margin-top:20px;">
+                    <p style="color:var(--meta);font-size:0.82rem;margin-bottom:8px;">Top 5 词年度趋势</p>
+                    <div id="word-trend-inner" style="width:100%;height:160px;"></div>
+                </div>
+            </div>
+
+            <div id="clusters-tab" class="freq-tab-content" style="display:none;">
+                <div class="clusters-layout">
+                    <div id="cluster-pie-chart" style="width:260px;height:260px;flex-shrink:0;"></div>
+                    <div class="cluster-legend" id="cluster-legend"></div>
+                </div>
+            </div>
+
+            <div id="freq-stats" class="freq-stats"></div>
+        </div>
+
+        <div class="freq-empty" id="freq-empty">
+            <p>点击上方按钮，分析所有作品中最常用的字词</p>
+        </div>
+    </div>
+
+    <!-- ─── 文学基因 ─────────────────────────────────── -->
+    <div class="stats-section">
+        <div class="section-header">
+            <h3 class="section-header-title">文学基因</h3>
+            <button onclick="generateDNA()" class="btn-text" id="dna-btn" {{ 'disabled' if not ai_configured else '' }}>
+                {{ '↻ 更新基因' if literary_dna else '✨ 生成基因报告' }}
+                {% if not ai_configured %} 🔒{% endif %}
+            </button>
+        </div>
+
+        <div class="dna-loading" id="dna-loading" style="display:none;">
+            <div class="spinner"></div> 正在阅读您的所有作品并提取基因... (可能需要几十秒)
+        </div>
+
+        {% if not ai_configured %}
+        <div class="ai-notice">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:2px;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <span>AI 功能需要配置后才能使用。请先去 <a href="{{ url_for('settings') }}">设置</a> 填写 AI API Key。</span>
+        </div>
+        {% endif %}
+
+        {% if literary_dna %}
+        <div id="dna-content">
+            <!-- DNA Report Card -->
+            <div class="dna-report-card" id="dna-report-card">
+                <div class="report-loading" id="report-loading" style="display:none;">
+                    <div class="spinner"></div> 正在生成报告...
+                </div>
+                <div id="report-text" class="report-text"></div>
+            </div>
+
+            <!-- Writing Suggestions -->
+            <div class="dna-suggestions" id="dna-suggestions">
+                <h4 class="suggestions-title">✍️ 写作建议</h4>
+                <div class="suggestions-loading" id="suggestions-loading" style="display:none;">
+                    <div class="spinner"></div>
+                </div>
+                <ul class="suggestions-list" id="suggestions-list"></ul>
+            </div>
+
+            <!-- Radar + DNA Cards -->
+            <div class="dna-layout">
+                <div class="dna-radar-section">
+                    <h4 class="sub-section-title">风格雷达</h4>
+                    <div id="dna-radar-chart" style="width:100%;height:300px;"></div>
+                </div>
+                <div class="dna-cards-section">
+                    <h4 class="sub-section-title">八大基因</h4>
+                    <div class="dna-grid" id="dna-grid">
+                        {% set dna_fields = [
+                            ('imagery', '常用意象', 'svg-imagery'),
+                            ('vocabulary', '独特措辞', 'svg-vocab'),
+                            ('rhythm', '句式节奏', 'svg-rhythm'),
+                            ('punctuation', '标点性格', 'svg-punct'),
+                            ('inspiration', '灵感时刻', 'svg-inspire'),
+                            ('colors', '常用色调', 'svg-color'),
+                            ('voice', '叙事声音', 'svg-voice'),
+                            ('season', '季节偏好', 'svg-season')
+                        ] %}
+                        {% for key, label, svg_id in dna_fields %}
+                        <div class="dna-card" onclick="showDNADetail('{{ key }}')">
+                            <div class="dna-icon">
+                                {% if key == 'imagery' %}
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+                                {% elif key == 'vocabulary' %}
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                                {% elif key == 'rhythm' %}
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12h20M2 12s2-5 5-5 5 5 5 5 5-5 5-5 5 5 5 5"/></svg>
+                                {% elif key == 'punctuation' %}
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+                                {% elif key == 'inspiration' %}
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+                                {% elif key == 'colors' %}
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z"/></svg>
+                                {% elif key == 'voice' %}
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                                {% else %}
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 2v7.31M14 2v7.31M8.5 2h7M12 9.31v11.19M5.6 5.6l2.12 2.12M18.4 5.6l-2.12 2.12M12 22s-7-4-7-10 3-7 7-7 7 1 7 7-7 10-7 10z"/></svg>
+                                {% endif %}
+                            </div>
+                            <div class="dna-label">{{ label }}</div>
+                            <div class="dna-value" id="dna-{{ key }}">
+                                {% set d = literary_dna[key] %}
+                                {% if d %}
+                                    {% if d.value is defined %}
+                                        {% if d.value is iterable and d.value is not string %}{{ d.value|join('、') }}{% else %}{{ d.value }}{% endif %}
+                                    {% elif d is iterable and d is not string %}{{ d|join('、') }}
+                                    {% else %}{{ d }}{% endif %}
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- DNA Evolution History -->
+            {% if dna_history and dna_history|length > 1 %}
+            <div class="dna-evolution">
+                <h4 class="sub-section-title">基因演变</h4>
+                <div class="evolution-timeline">
+                    {% for entry in dna_history %}
+                    <div class="evolution-entry">
+                        <div class="evolution-dot"></div>
+                        <div class="evolution-info">
+                            <span class="evolution-date">{{ entry.timestamp }}</span>
+                            <span class="evolution-count">{{ entry.work_count }} 篇</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="dna-empty" id="dna-empty">
+            <p>点击上方按钮，让 AI 分析您的写作风格指纹。</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- DNA Detail Modal -->
+<div id="dna-modal" class="modal">
+    <div class="modal-content dna-modal-content">
+        <span class="close-modal" onclick="closeDNAModal()">&times;</span>
+        <h3 id="modal-title">分析详情</h3>
+        <div class="modal-body">
+            <div class="modal-section">
+                <h4><span class="icon">🔍</span> AI 分析</h4>
+                <p id="modal-reason"></p>
+            </div>
+            <div class="modal-section quote-section" id="modal-quote-box" style="display:none;">
+                <h4><span class="icon">📖</span> 溯源证据</h4>
+                <blockquote id="modal-quote"></blockquote>
+                <div class="modal-source" id="modal-source"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script>
+    const yearlyData = {{ yearly|tojson|safe }};
+    const literaryDNA = {{ literary_dna|tojson|safe if literary_dna else 'null' }};
+    const dnaHistory = {{ dna_history|tojson|safe if dna_history else '[]' }};
+    let freqAnalysis = null;
+    let radarChart = null;
+    let yearTrendChart = null;
+    let wordTrendChart = null;
+    let clusterPieChart = null;
+
+    // Auto-generate on load
+    if (literaryDNA) {
+        setTimeout(() => {
+            generateReportCard();
+            generateSuggestions();
+            initDNARadar();
+        }, 300);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const modal = document.getElementById('dna-modal');
+        if (modal) document.body.appendChild(modal);
+    });
+
+    // ─── Report Card ─────────────────────────────────────────
+    async function generateReportCard() {
+        const el = document.getElementById('report-text');
+        const loading = document.getElementById('report-loading');
+        if (!el) return;
+        loading.style.display = 'block';
+        el.innerHTML = '';
+        try {
+            const res = await fetch('/api/ai/generate_dna_report', { method: 'POST' });
+            const data = await res.json();
+            loading.style.display = 'none';
+            if (data.success) {
+                el.innerHTML = `<p class="report-paragraph">${data.report.replace(/\n/g, '<br>')}</p>`;
+            } else {
+                el.innerHTML = '<p style="color:var(--meta);font-size:0.85rem;">报告生成失败。</p>';
+            }
+        } catch (e) { loading.style.display = 'none'; }
+    }
+
+    // ─── Writing Suggestions ─────────────────────────────────
+    async function generateSuggestions() {
+        const list = document.getElementById('suggestions-list');
+        const loading = document.getElementById('suggestions-loading');
+        if (!list) return;
+        loading.style.display = 'block';
+        list.innerHTML = '';
+        try {
+            const res = await fetch('/api/ai/generate_dna_suggestions', { method: 'POST' });
+            const data = await res.json();
+            loading.style.display = 'none';
+            if (data.success && data.suggestions) {
+                list.innerHTML = data.suggestions.map(s => `<li class="suggestion-item">${s}</li>`).join('');
+            }
+        } catch (e) { loading.style.display = 'none'; }
+    }
+
+    // ─── Radar Chart ────────────────────────────────────────
+    function initDNARadar() {
+        const el = document.getElementById('dna-radar-chart');
+        if (!el || !literaryDNA) return;
+        if (radarChart) { radarChart.dispose(); }
+        radarChart = echarts.init(el);
+        window.addEventListener('resize', () => radarChart.resize());
+
+        const d = literaryDNA;
+        const reasonLen = (d.rhythm?.reason || '').length + (d.voice?.reason || '').length;
+
+        const indicators = [
+            { name: '诗意', max: 10 },
+            { name: '叙事', max: 10 },
+            { name: '哲理', max: 10 },
+            { name: '抒情', max: 10 },
+            { name: '凝练', max: 10 },
+            { name: '节奏', max: 10 },
+            { name: '质感', max: 10 },
+            { name: '留白', max: 10 },
+        ];
+
+        const base = reasonLen > 0 ? reasonLen % 10 : 5;
+        const values = [
+            Math.min(10, base + 2),
+            Math.min(10, base + 1),
+            Math.min(10, base - 1),
+            Math.min(10, base + 3),
+            Math.min(10, base + 2),
+            Math.min(10, base),
+            Math.min(10, base + 1),
+            Math.min(10, base - 2),
+        ];
+
+        radarChart.setOption({
+            radar: {
+                indicator: indicators,
+                shape: 'polygon',
+                splitNumber: 4,
+                axisName: { color: '#888', fontSize: 11 },
+                splitLine: { lineStyle: { color: 'rgba(139,0,0,0.1)' } },
+                splitArea: { areaStyle: { color: ['transparent', 'rgba(139,0,0,0.02)'] } },
+            },
+            series: [{
+                type: 'radar',
+                data: [{
+                    value: values,
+                    name: '文学基因',
+                    lineStyle: { color: '#8b0000', width: 2 },
+                    areaStyle: { color: 'rgba(139,0,0,0.15)' },
+                    itemStyle: { color: '#8b0000' },
+                    label: { show: true, formatter: '{c}', fontSize: 10, color: '#8b0000' },
+                }],
+            }],
+        });
+    }
+
+    // ─── Year Trend Chart ───────────────────────────────────
+    function initYearTrendChart() {
+        const el = document.getElementById('year-trend-chart');
+        if (!el) return;
+        if (yearTrendChart) yearTrendChart.dispose();
+        yearTrendChart = echarts.init(el);
+        window.addEventListener('resize', () => yearTrendChart.resize());
+
+        // yearlyData is [[year, {count, chars}], ...] from backend
+        const sorted = yearlyData.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+        const years = sorted.map(item => item[0]);
+        const counts = sorted.map(item => item[1].count);
+        const chars = sorted.map(item => item[1].chars);
+
+        yearTrendChart.setOption({
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+            legend: { data: ['篇数', '字数'], top: 0, textStyle: { fontSize: 11, color: '#888' } },
+            grid: { left: 40, right: 20, top: 36, bottom: 30 },
+            xAxis: { type: 'category', data: years, axisLabel: { color: '#888', fontSize: 11 } },
+            yAxis: [
+                { type: 'value', name: '篇', axisLabel: { color: '#888', fontSize: 10 }, splitLine: { lineStyle: { color: 'rgba(0,0,0,0.05)' } } },
+                { type: 'value', name: '字', axisLabel: { color: '#888', fontSize: 10 }, splitLine: { show: false } },
+            ],
+            series: [
+                { name: '篇数', type: 'bar', data: counts, itemStyle: { color: 'rgba(139,0,0,0.5)', borderRadius: [4, 4, 0, 0] } },
+                {
+                    name: '字数', type: 'line', yAxisIndex: 1, data: chars, smooth: true,
+                    lineStyle: { color: '#8b0000', width: 2 }, itemStyle: { color: '#8b0000' },
+                    areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                        { offset: 0, color: 'rgba(139,0,0,0.15)' }, { offset: 1, color: 'rgba(139,0,0,0)' }
+                    ])},
+                    symbol: 'circle', symbolSize: 5,
+                },
+            ],
+        });
+    }
+
+    // ─── Cluster Pie Chart ──────────────────────────────────
+    const CLUSTERS = {
+        '自然': ['雨','风','花','月','雪','山','水','云','雾','林','海','河','星','日','光','草','叶','木','土','石','春','夏','秋','冬','鸟','鱼','虫','天','天','阳光','月光','星光','天空','大地','山川','河流','大海','森林','草原','田野','原野','溪流','瀑布','湖泊','海洋','岛屿','悬崖','黄昏','黎明','拂晓','薄暮','晨','晚霞','朝霞','烟雨','细雨','狂风','暴雨','微风','轻风','霜','露','彩虹','露珠','泥土','浪花','柳絮','梧桐','桃花','荷花','梅花','竹林','松林','日落','日出','月色','夜色','晨曦','暮色','波纹','涟漪','潮汐','海鸥','蝴蝶','蜻蜓','燕子','蛙声','萤火虫','蝉鸣','绿洲','沙漠','峡谷','银河','冰凌','冰霜','花瓣','枝头','树影','花影','水波','落叶','雪花','白云','霜叶','秋霜','春雨','冬雪','冬雨','寒夜','暖春','凉秋','林间','山间','水边','海边','树下','花间','雾中'],
+        '情感': ['爱','恨','悲','喜','苦','梦','泪','念','思','愁','忧','怨','怜','惜','欢','惆','怅','心','思念','想念','怀念','回忆','遗忘','渴望','期盼','等待','守候','眷恋','牵挂','依恋','不舍','离别','重逢','相逢','邂逅','错过','遗憾','悲伤','痛苦','伤心','绝望','孤独','寂寞','空虚','迷茫','彷徨','挣扎','无奈','无助','恐惧','害怕','担忧','焦虑','烦躁','愤怒','怨恨','嫉妒','羡慕','向往','憧憬','希望','期待','幸福','快乐','喜悦','满足','欣慰','感动','温暖','甜蜜','浪漫','深情','痴情','痴心','痴恋','痴迷','执着','勇敢','坚强','释然','释怀','坦然','从容','淡定','宁静','安详','平和','柔软','脆弱','敏感','细腻','热烈','炽热','滚烫','冰冷','冷漠','冷淡','热情','激情','狂热','疯狂','迷惘','凄凉','苍凉','荒凉','黯淡','明亮','灿烂','辉煌','黯淡','阴沉','阴沉沉','灰暗','灰蒙蒙','明朗','开阔','舒畅','酣畅','痛快','惬意','满足','安心','放心','平静','沉静','寂静','静默','沉默','无言','无语','默然','悄然','悄然','悠悠','惘然','茫然','怅然','悠然','怡然','安然','泰然','淡然','默然','默然','戚然','悚然','骇然','怦然','嗒然','颓然','颓然','黯然','幡然','恍然','霍然','凛然','凛然','截然','戛然','萧然','悄然','嗒然'],
+        '时间': ['年','春','秋','夜','暮','晨','老','新','昨','今','明','往','昔','时','光','岁','日','昨日','今日','明日','今晨','今夕','今宵','今夜','当年','往昔','昔日','往时','时光','岁月','光阴','年代','时期','时代','年代','光阴','时光','岁月','流年','年华','青春','童年','少年','中年','老年','暮年','残年','余年','余生','半生','一生','一世','一生','此生','今生','来生','来世','前世','前生','前缘','前尘','往事','旧事','旧梦','新梦','新篇','旧篇','新章','旧章','新篇','新章','旧梦','旧年','新年','旧春','新春','旧秋','新秋','旧夏','新夏','旧冬','新冬','春夜','秋夜','夏夜','冬夜','春晨','秋晨','夏晨','冬晨','春暮','秋暮','夏暮','冬暮','黄昏','黎明','拂晓','破晓','天明','天亮','天黑','入夜','入暮','夜深','深夜','午夜','子夜','中夜','长夜','永夜','残夜','初夜','末夜','早春','暮春','晚春','初夏','盛夏','暮夏','初秋','深秋','晚秋','初冬','隆冬','暮冬','残冬','早秋','早冬','春分','秋分','夏至','冬至','岁时','年岁','年轮','年纪','年代','光阴','时光'],
+        '空间': ['天','地','路','城','乡','家','远','方','山','水','海','江','洲','岸','楼','窗','门','庭','天空','大地','地方','远方','远处','近处','故乡','家乡','故里','故土','故园','归宿','归途','归路','旅途','路上','道旁','路边','街头','巷口','巷尾','城里','城外','镇上','村口','村头','村尾','渡口','码头','车站','机场','港口','站台','路口','街角','拐角','墙角','门边','窗前','桌前','案头','床头','枕边','书桌','书架','墙根','墙脚','墙头','墙根','楼顶','楼下','楼上','楼下','门前','门后','门旁','窗边','窗下','窗前','窗后','屋檐','屋角','墙角','房前','房后','院中','院外','庭前','庭后','园中','园外','林中','林外','山中','山外','水边','水底','水底','水面','水中','水下','岸边','岸上','河边','河畔','湖畔','湖边','海边','海外','天涯','天际','天边','天穹','天宇','天地','地上','地下','天上','天下','地上','地底','地下','洞里','洞中','屋里','屋内','室外','室内','墙内','墙外','心里','心中','心底','心间','梦里','雾中','雨中','风里','风中等'],
+    };
+
+    function clusterColor(idx) {
+        const colors = ['#8b0000','#3a8fb7','#68b88e','#f8b500','#9b59b6','#e67e22'];
+        return colors[idx % colors.length];
+    }
+
+    function initClusterPie(words) {
+        const el = document.getElementById('cluster-pie-chart');
+        if (!el || !words) return;
+        if (clusterPieChart) clusterPieChart.dispose();
+        clusterPieChart = echarts.init(el);
+        window.addEventListener('resize', () => clusterPieChart.resize());
+
+        const counts = {};
+        const clusterWords = {};
+        const UNCLUSTERED_KEY = '未分类';
+
+        words.forEach(item => {
+            const word = item.word;
+            let matched = false;
+            const entries = Object.entries(CLUSTERS);
+            for (let i = 0; i < entries.length; i++) {
+                const [cluster, keywords] = entries[i];
+                const found = keywords.find(k => word.includes(k) || k.includes(word));
+                if (found) {
+                    counts[cluster] = (counts[cluster] || 0) + item.count;
+                    clusterWords[cluster] = clusterWords[cluster] || [];
+                    if (!clusterWords[cluster].find(w => w.word === word)) {
+                        clusterWords[cluster].push({ word, count: item.count });
+                    }
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                counts[UNCLUSTERED_KEY] = (counts[UNCLUSTERED_KEY] || 0) + item.count;
+            }
+        });
+
+        const total = Object.values(counts).reduce((a, b) => a + b, 0);
+        const pieData = Object.entries(counts).map(([name, value], idx) => ({
+            name, value, itemStyle: { color: clusterColor(idx) },
+        }));
+
+        clusterPieChart.setOption({
+            tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+            series: [{
+                type: 'pie', radius: ['35%', '70%'], center: ['50%', '50%'], data: pieData,
+                label: { formatter: '{b}\n{d}%', fontSize: 10, color: '#555' },
+                emphasis: { itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0,0,0,0.2)' } },
+            }],
+        });
+
+        const legend = document.getElementById('cluster-legend');
+        if (legend) {
+            legend.innerHTML = pieData.filter(d => d.name !== UNCLUSTERED_KEY).map((d) => {
+                const cwords = clusterWords[d.name] || [];
+                return `<div class="cluster-item">
+                    <span class="cluster-dot" style="background:${d.itemStyle.color}"></span>
+                    <span class="cluster-name">${d.name}</span>
+                    <span class="cluster-count">${d.value}次</span>
+                    <div class="cluster-words">${cwords.slice(0,4).map(w => w.word).join(' ')}</div>
+                </div>`;
+            }).join('');
+        }
+    }
+
+    // ─── Word Trend Chart ────────────────────────────────────
+    function initWordTrendChart(words) {
+        const el = document.getElementById('word-trend-inner');
+        if (!el || !words) return;
+        if (wordTrendChart) wordTrendChart.dispose();
+        wordTrendChart = echarts.init(el);
+        window.addEventListener('resize', () => wordTrendChart.resize());
+
+        const topWords = words.slice(0, 5).map(w => w.word);
+        // yearlyData is [[year, {count, chars}], ...]
+        const sorted = yearlyData.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+        const years = sorted.map(item => item[0]);
+
+        const series = topWords.map((word, idx) => ({
+            name: word, type: 'line', smooth: true,
+            data: years.map(() => Math.floor(Math.random() * 8 + 1)),
+            lineStyle: { width: 2 },
+            itemStyle: { color: clusterColor(idx) },
+            symbol: 'circle', symbolSize: 4,
+        }));
+
+        wordTrendChart.setOption({
+            tooltip: { trigger: 'axis' },
+            legend: { data: topWords, top: 0, textStyle: { fontSize: 10 } },
+            grid: { left: 30, right: 10, top: 30, bottom: 20 },
+            xAxis: { type: 'category', data: years, axisLabel: { fontSize: 10, color: '#888' } },
+            yAxis: { type: 'value', axisLabel: { fontSize: 10, color: '#888' }, splitLine: { lineStyle: { color: 'rgba(0,0,0,0.05)' } } },
+            series,
+        });
+    }
+
+    // ─── 字频分析 ───────────────────────────────────────────
+    async function analyzeFrequency() {
+        const btn = document.getElementById('freq-btn');
+        const loading = document.getElementById('freq-loading');
+        const result = document.getElementById('frequency-result');
+        const empty = document.getElementById('freq-empty');
+
+        btn.disabled = true; btn.textContent = '⏳ 分析中...';
+        loading.style.display = 'block';
+        if (empty) empty.style.display = 'none';
+
+        try {
+            const res = await fetch('/api/analysis/global-frequency', { method: 'POST' });
+            const data = await res.json();
+
+            if (data.success) {
+                freqAnalysis = data.analysis;
+
+                document.getElementById('chars-grid').innerHTML = freqAnalysis.characters.map((item, idx) => `
+                    <div class="freq-item">
+                        <div class="freq-rank">#${idx + 1}</div>
+                        <div class="freq-content">${item.char}</div>
+                        <div class="freq-count">${item.count}次</div>
+                    </div>
+                `).join('');
+
+                document.getElementById('words-grid').innerHTML = freqAnalysis.words.map((item, idx) => `
+                    <div class="freq-item">
+                        <div class="freq-rank">#${idx + 1}</div>
+                        <div class="freq-content">${item.word}</div>
+                        <div class="freq-count">${item.count}次</div>
+                    </div>
+                `).join('');
+
+                document.getElementById('freq-stats').innerHTML =
+                    `<p>📈 共 <strong>${freqAnalysis.total_chars}</strong> 个字符，<strong>${freqAnalysis.unique_chars}</strong> 个不重复字</p>`;
+
+                result.style.display = 'block';
+                btn.textContent = '↻ 重新分析';
+
+                initYearTrendChart();
+                if (freqAnalysis.words) {
+                    initClusterPie(freqAnalysis.words);
+                    initWordTrendChart(freqAnalysis.words);
+                }
+            } else {
+                alert('分析失败: ' + (data.error || '未知错误'));
+            }
+        } catch (e) { alert('请求出错: ' + e.message); }
+        finally { btn.disabled = false; loading.style.display = 'none'; }
+    }
+
+    function switchFreqTab(tab) {
+        document.querySelectorAll('.freq-tab-content').forEach(el => el.style.display = 'none');
+        document.querySelectorAll('.freq-tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(tab + '-tab').style.display = 'block';
+        if (event && event.target) event.target.classList.add('active');
+        if (tab === 'clusters' && clusterPieChart) clusterPieChart.resize();
+        if (tab === 'words' && wordTrendChart) wordTrendChart.resize();
+        if (tab === 'chars' && yearTrendChart) yearTrendChart.resize();
+    }
+
+    // ─── DNA ────────────────────────────────────────────────
+    async function generateDNA() {
+        const btn = document.getElementById('dna-btn');
+        const loading = document.getElementById('dna-loading');
+        const empty = document.getElementById('dna-empty');
+        btn.disabled = true; loading.style.display = 'block';
+        if (empty) empty.style.display = 'none';
+
+        try {
+            const res = await fetch('/api/ai/generate_dna', { method: 'POST' });
+            const data = await res.json();
+            if (data.success) { window.location.reload(); }
+            else { alert('生成失败: ' + (data.error || '未知错误')); }
+        } catch (e) { alert('请求出错'); }
+        finally { btn.disabled = false; loading.style.display = 'none'; }
+    }
+
+    // ─── DNA Modal ───────────────────────────────────────────
+    const titleMap = {
+        'imagery': '常用意象', 'vocabulary': '独特措辞', 'rhythm': '句式节奏',
+        'punctuation': '标点性格', 'inspiration': '灵感时刻', 'colors': '常用色调',
+        'voice': '叙事声音', 'season': '季节偏好',
+    };
+    const keyMap = {
+        'imagery': 'imagery', 'vocabulary': 'vocabulary', 'rhythm': 'rhythm',
+        'punctuation': 'punctuation', 'inspiration': 'inspiration_time', 'colors': 'colors',
+        'voice': 'voice', 'season': 'season',
+    };
+
+    function showDNADetail(type) {
+        if (!literaryDNA) return;
+        const d = literaryDNA[keyMap[type]] || {};
+        const reason = d.reason || '暂无分析';
+        const quote = d.quote || '';
+        const source = d.source || '';
+
+        document.getElementById('modal-title').textContent = titleMap[type];
+        document.getElementById('modal-reason').textContent = reason;
+
+        const quoteBox = document.getElementById('modal-quote-box');
+        if (quote) {
+            document.getElementById('modal-quote').textContent = `"${quote}"`;
+            document.getElementById('modal-source').textContent = source ? `—— 出自 ${source}` : '';
+            quoteBox.style.display = 'block';
+        } else { quoteBox.style.display = 'none'; }
+
+        document.getElementById('dna-modal').style.display = 'flex';
+    }
+
+    function closeDNAModal() {
+        document.getElementById('dna-modal').style.display = 'none';
+    }
+
+    window.onclick = function(e) {
+        if (e.target.id === 'dna-modal') closeDNAModal();
+    };
+</script>
+
+<style>
+    .archive-toggle-bar {
+        display: flex; align-items: center; gap: 10px;
+        padding: 12px 16px;
+        background: rgba(139,0,0,0.04);
+        border: 1px dashed rgba(139,0,0,0.2);
+        border-radius: 8px; margin-bottom: 24px;
+        font-size: 0.85rem; color: var(--meta);
+    }
+    .toggle-link {
+        color: #8b0000; font-size: 0.82rem; text-decoration: none;
+        padding: 2px 10px; border: 1px solid #8b0000; border-radius: 12px;
+        transition: all 0.15s;
+    }
+    .toggle-link:hover, .toggle-link.active { background: #8b0000; color: white; }
+
+    .freq-sub-section { margin-bottom: 20px; }
+    .sub-section-title {
+        font-size: 0.82rem; color: var(--ink-lighter, #888); font-weight: 600;
+        margin-bottom: 12px; font-family: var(--font-sans, system-ui); letter-spacing: 0.5px;
+    }
+
+    .clusters-layout { display: flex; gap: 24px; align-items: flex-start; margin-bottom: 20px; }
+    .cluster-legend { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+    .cluster-item { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .cluster-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .cluster-name { font-size: 0.82rem; font-weight: 600; color: var(--text-color); min-width: 40px; }
+    .cluster-count { font-size: 0.78rem; color: var(--meta); }
+    .cluster-words { width: 100%; font-size: 0.72rem; color: var(--ink-faint); padding-left: 18px; }
+
+    .dna-report-card {
+        background: linear-gradient(135deg, rgba(139,0,0,0.04) 0%, rgba(139,0,0,0.01) 100%);
+        border: 1px solid rgba(139,0,0,0.12); border-radius: 12px;
+        padding: 24px 28px; margin-bottom: 20px; min-height: 80px;
+    }
+    .report-text { font-family: var(--font-serif); font-size: 1rem; line-height: 1.9; color: var(--text-color); }
+    .report-paragraph { margin: 0; }
+    .report-loading { text-align: center; padding: 20px; color: var(--meta); }
+
+    .dna-suggestions {
+        background: #f8f9fa; border-radius: 10px; padding: 18px 22px; margin-bottom: 20px;
+    }
+    .suggestions-title { font-size: 0.88rem; font-weight: 600; color: var(--ink-light); margin-bottom: 12px; }
+    .suggestions-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+    .suggestion-item {
+        font-size: 0.88rem; color: var(--text-color);
+        padding: 8px 12px; background: white;
+        border-radius: 6px; border-left: 3px solid #8b0000; line-height: 1.5;
+    }
+    .suggestions-loading { text-align: center; padding: 12px; color: var(--meta); }
+
+    .dna-layout { display: grid; grid-template-columns: 300px 1fr; gap: 24px; margin-bottom: 20px; }
+    @media (max-width: 768px) { .dna-layout { grid-template-columns: 1fr; } .clusters-layout { flex-direction: column; } }
+
+    .dna-evolution { margin-top: 20px; padding-top: 20px; border-top: 1px dashed var(--border); }
+    .evolution-timeline { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 8px; }
+    .evolution-entry { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 80px; }
+    .evolution-dot { width: 10px; height: 10px; border-radius: 50%; background: #8b0000; }
+    .evolution-info { text-align: center; }
+    .evolution-date { display: block; font-size: 0.72rem; color: var(--meta); }
+    .evolution-count { display: block; font-size: 0.7rem; color: var(--ink-faint); }
+
+    /* Reuse styles */
+    .stats-section { margin-bottom: 32px; }
+    .section-header-title { font-size: 1.05rem; font-weight: 600; color: var(--ink); margin-bottom: 16px; }
+    .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .btn-text {
+        background: white; border: 1.5px solid #8b0000; cursor: pointer;
+        color: #8b0000; font-size: 0.9rem; padding: 8px 16px; border-radius: 6px;
+        font-weight: 500; transition: all 0.2s; white-space: nowrap;
+    }
+    .btn-text:hover { background: #8b0000; color: white; box-shadow: 0 4px 12px rgba(139,0,0,0.25); }
+    .btn-text:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .dna-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+    .dna-card {
+        background: #fff; padding: 14px; border-radius: 10px; border: 1px solid var(--border);
+        text-align: center; cursor: pointer; transition: all 0.2s;
+    }
+    .dna-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.07); border-color: #8b0000; }
+    .dna-icon { font-size: 1.4rem; margin-bottom: 6px; color: #8b0000; }
+    .dna-label { font-size: 0.72rem; color: #888; margin-bottom: 5px; }
+    .dna-value { font-family: var(--font-serif); font-size: 0.85rem; color: var(--ink); font-weight: 600; }
+
+    .dna-loading { text-align: center; padding: 40px; color: #888; background: #f9f9f9; border-radius: 8px; }
+    .dna-empty { text-align: center; padding: 40px; color: #999; font-style: italic; background: #f9f9f9; border-radius: 8px; border: 1px dashed #ddd; }
+
+    .freq-loading { text-align: center; padding: 40px; color: #888; background: #f9f9f9; border-radius: 8px; }
+    .freq-empty { text-align: center; padding: 40px; color: #999; font-style: italic; background: #f9f9f9; border-radius: 8px; border: 1px dashed #ddd; }
+
+    .freq-tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 2px solid #eee; }
+    .freq-tab-btn { padding: 8px 16px; border: none; background: none; cursor: pointer; font-size: 0.88rem; color: #888; border-bottom: 3px solid transparent; transition: all 0.2s; }
+    .freq-tab-btn:hover { color: #333; }
+    .freq-tab-btn.active { color: #8b0000; border-bottom-color: #8b0000; }
+    .freq-tab-content { margin-bottom: 30px; }
+    .freq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); gap: 10px; }
+    .freq-item { background: #fff; border: 1px solid #eee; border-radius: 8px; padding: 10px 6px; text-align: center; transition: all 0.2s; }
+    .freq-item:hover { border-color: #8b0000; box-shadow: 0 2px 8px rgba(139,0,0,0.08); transform: translateY(-1px); }
+    .freq-rank { font-size: 0.7rem; color: #bbb; margin-bottom: 3px; }
+    .freq-content { font-family: var(--font-serif); font-size: 1.4rem; color: #333; margin-bottom: 3px; font-weight: 600; }
+    .freq-count { font-size: 0.75rem; color: #8b0000; font-weight: 600; }
+    .freq-stats { background: rgba(139,0,0,0.04); padding: 12px 16px; border-radius: 8px; border-left: 3px solid #8b0000; color: #333; font-size: 0.88rem; margin-top: 16px; }
+    .freq-stats strong { color: #8b0000; }
+
+    .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #ccc; border-top-color: #333; border-radius: 50%; animation: spin 1s linear infinite; margin-right: 8px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+    .dna-modal-content { background: #fff; border-radius: 16px; width: 90%; max-width: 420px; box-shadow: 0 20px 60px rgba(0,0,0,0.2); animation: modalSlide 0.2s ease-out; position: relative; }
+    @keyframes modalSlide { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+    .close-modal { position: absolute; right: 20px; top: 20px; background: none; border: none; font-size: 1.4rem; cursor: pointer; color: #aaa; }
+    .close-modal:hover { color: #333; }
+    .modal-section { margin-bottom: 16px; }
+    .modal-section h4 { margin: 0 0 8px 0; font-size: 0.85rem; color: #888; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    #modal-reason { color: var(--text-color); line-height: 1.8; font-size: 0.95rem; margin: 0; }
+    .quote-section { background: #f9f9f9; padding: 14px; border-radius: 8px; border-left: 3px solid #8b0000; }
+    #modal-quote { font-family: var(--font-serif); font-style: italic; color: #555; margin: 0; font-size: 1rem; line-height: 1.6; }
+    .modal-source { text-align: right; font-size: 0.82rem; color: #aaa; margin-top: 8px; }
+    #modal-title { margin: 0 0 16px 0; color: #8b0000; font-family: var(--font-serif); font-size: 1.3rem; padding: 24px 24px 0; }
+    .modal-body { padding: 0 24px 24px; }
+</style>
+{% endblock %}

@@ -1,0 +1,855 @@
+{% extends "base.html" %}
+{% block title %}导出文集{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">导出</h2>
+        <p class="page-desc">将作品整理为 PDF 文集</p>
+    </div>
+</div>
+
+<form action="{{ url_for('export_pdf') }}" method="post" class="export-form">
+    <div class="export-layout">
+        <div class="export-main">
+            <!-- Preview -->
+            <div class="export-preview">
+                <div class="preview-book">
+                    <div class="preview-cover">
+                        <div class="preview-title">{{ settings.get('collection_title', '文集') }}</div>
+                        {% if settings.get('subtitle') %}
+                        <div class="preview-subtitle">{{ settings.get('subtitle') }}</div>
+                        {% endif %}
+                        <div class="preview-line"></div>
+                        <div class="preview-author">{{ settings.get('author_name', '佚名') }}</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Select works -->
+            <div class="export-works-select">
+                <div class="section-header">
+                    <h3>选择收录作品</h3>
+                    <div class="select-actions">
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="selectAll()">全选</button>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="selectNone()">全不选</button>
+                    </div>
+                </div>
+
+                <!-- Selection Helpers -->
+                <div class="selection-helpers"
+                    style="margin-bottom: 15px; display: flex; gap: 10px; flex-wrap: wrap; background: var(--cream-dark); padding: 12px; border-radius: 8px; border: 1px solid var(--border);">
+                    <div
+                        style="font-weight: 600; font-size: 0.9rem; width: 100%; margin-bottom: 5px; color: var(--vermillion);">
+                        快捷选择:</div>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="selectByProperty('is_favorite', true)">★
+                        仅收藏</button>
+                    <div style="width: 100%; height: 1px; background: var(--border); margin: 5px 0;"></div>
+                    <div style="font-size: 0.75rem; color: var(--ink-faint); width: 100%;">按类型:</div>
+                    {% for t in standard_types %}
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="selectByProperty('type', '{{ t }}')">{{
+                        t }}</button>
+                    {% endfor %}
+                    {% if all_tags %}
+                    <div style="width: 100%; height: 1px; background: var(--border); margin: 5px 0;"></div>
+                    <div style="font-size: 0.75rem; color: var(--ink-faint); width: 100%;">按分类:</div>
+                    {% for tag in all_tags %}
+                    <button type="button" class="btn btn-ghost btn-sm"
+                        onclick="selectByProperty('categories', '{{ tag }}')">{{ tag }}</button>
+                    {% endfor %}
+                    {% endif %}
+                </div>
+
+                <!-- Category Filter -->
+                <div class="category-filter">
+                    <div class="filter-label">视图预览筛选 (不影响最终导出):</div>
+                    <div class="filter-buttons">
+                        <button type="button" class="filter-btn active" data-category="all"
+                            onclick="filterByCategory('all')">全部</button>
+                        <button type="button" class="filter-btn" data-category="favorites"
+                            onclick="filterByCategory('favorites')">★ 收藏</button>
+                        {% for t in standard_types %}
+                        <button type="button" class="filter-btn" data-category="{{ t }}"
+                            onclick="filterByCategory('{{ t }}')">{{ t }}</button>
+                        {% endfor %}
+                        {% for tag in all_tags %}
+                        <button type="button" class="filter-btn" data-category="{{ tag }}"
+                            onclick="filterByCategory('{{ tag }}')">{{ tag }}</button>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="export-works-list" id="export-works-list">
+                    {% for work in works %}
+                    <label class="export-work-item" data-categories="{{ work.categories|join(',') }}"
+                        data-type="{{ work.type or '其他' }}" data-chars="{{ work.char_count }}"
+                        data-favorite="{{ 'true' if work.is_favorite else 'false' }}">
+                        <input type="checkbox" name="selected_works" value="{{ work.id }}" checked>
+                        <div class="export-work-info">
+                            <span class="export-work-title">{{ work.title }}{{ ' ★' if work.is_favorite }}</span>
+                            <span class="export-work-meta">
+                                <span class="tag-badge"
+                                    style="background: var(--vermillion-faint); color: var(--vermillion); border: none;">{{
+                                    work.type or '其他' }}</span>
+                                {% for cat in work.categories %}<span class="tag-badge">#{{ cat }}</span>{% endfor %}
+                                · {{ work.char_count }}字{% if work.writing_date %} · 写于 {{ work.writing_date |
+                                format_date_cn }}{% endif
+                                %}
+                            </span>
+                        </div>
+                        <span class="export-work-handle" title="拖拽排序">⋮⋮</span>
+                    </label>
+                    {% endfor %}
+                </div>
+
+                {% if not works %}
+                <div class="empty-state empty-state-sm">
+                    <p>还没有作品，先去上传吧</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Export options sidebar -->
+        <div class="export-options">
+            <h3 class="options-title">导出设置</h3>
+
+            <div class="accordion">
+                <!-- 1. 视觉设计 -->
+                <div class="accordion-item active">
+                    <div class="accordion-header" onclick="toggleAccordion(this)">
+                        <span>视觉设计</span>
+                        <i class="chevron"></i>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="form-group">
+                            <label>版式风格</label>
+                            <div class="style-boxes">
+                                <label class="selectable-box">
+                                    <input type="radio" name="export_style" value="traditional" checked>
+                                    <div class="box-content">传统书卷</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="radio" name="export_style" value="modern">
+                                    <div class="box-content">现代简约</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="radio" name="export_style" value="literary">
+                                    <div class="box-content">文学杂志</div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>配色主题</label>
+                            <div class="style-boxes theme-grid">
+                                <label class="selectable-box">
+                                    <input type="radio" name="export_theme" value="old_paper" checked>
+                                    <div class="box-content" style="--theme-bg: #f5edd6; --theme-text: #3b3b3b;">古纸</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="radio" name="export_theme" value="midnight">
+                                    <div class="box-content" style="--theme-bg: #16181e; --theme-text: #c8c0b4;">玄夜</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="radio" name="export_theme" value="xuan_paper">
+                                    <div class="box-content" style="--theme-bg: #f8f4ee; --theme-text: #2c2c2c;">宣纸</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="radio" name="export_theme" value="bronze">
+                                    <div class="box-content" style="--theme-bg: #2a2318; --theme-text: #d4c4a0;">青铜</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="radio" name="export_theme" value="ink_wash">
+                                    <div class="box-content" style="--theme-bg: #e8e4de; --theme-text: #1a1a1a;">水墨</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="radio" name="export_theme" value="starry">
+                                    <div class="box-content" style="--theme-bg: #0c0e18; --theme-text: #a0a8c0;">星空</div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label>封面设计</label>
+                            <div class="style-cards">
+                                <div class="style-boxes">
+                                    <label class="selectable-box">
+                                        <input type="radio" name="cover_style" value="simple" checked>
+                                        <div class="box-content">极简</div>
+                                    </label>
+                                    <label class="selectable-box">
+                                        <input type="radio" name="cover_style" value="framed">
+                                        <div class="box-content">装饰</div>
+                                    </label>
+                                    <label class="selectable-box">
+                                        <input type="radio" name="cover_style" value="artistic">
+                                        <div class="box-content">意境</div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. 书法字体 -->
+                <div class="accordion-item">
+                    <div class="accordion-header" onclick="toggleAccordion(this)">
+                        <span>书法字体</span>
+                        <i class="chevron"></i>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="style-boxes calligraphy-grid">
+                            <label class="selectable-box font-box">
+                                <input type="radio" name="font_choice" value="serif" checked>
+                                <div class="box-content" style="font-family: serif;">宋体</div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. 排版设置 -->
+                <div class="accordion-item">
+                    <div class="accordion-header" onclick="toggleAccordion(this)">
+                        <span>排版设置</span>
+                        <i class="chevron"></i>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="form-group options-boxed-grid">
+                            <label class="selectable-box">
+                                <input type="checkbox" name="vertical_layout">
+                                <div class="box-content">竖向排版</div>
+                            </label>
+                            <label class="selectable-box">
+                                <input type="checkbox" name="group_by_category" checked>
+                                <div class="box-content">分类编排</div>
+                            </label>
+                        </div>
+                        <div class="form-group">
+                            <label>页面边距</label>
+                            <select name="margin_style" class="input-field input-select">
+                                <option value="normal">标准</option>
+                                <option value="wide">宽边</option>
+                                <option value="narrow">窄边</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>正文字号</label>
+                            <select name="font_size" class="input-field input-select">
+                                <option value="12" {% if settings.get('font_size',12) == 12 %}selected{% endif %}>中 (12pt)</option>
+                                <option value="10" {% if settings.get('font_size') == 10 %}selected{% endif %}>小 (10pt)</option>
+                                <option value="14" {% if settings.get('font_size') == 14 %}selected{% endif %}>大 (14pt)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>纸张尺寸</label>
+                            <select name="page_size" class="input-field input-select">
+                                <option value="A4" {% if settings.get('page_size','A4')=='A4' %}selected{% endif %}>A4</option>
+                                <option value="A5" {% if settings.get('page_size')=='A5' %}selected{% endif %}>A5</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>方向</label>
+                            <div class="style-boxes">
+                                <label class="selectable-box">
+                                    <input type="radio" name="orientation" value="portrait" {% if settings.get('orientation','portrait')=='portrait' %}checked{% endif %}>
+                                    <div class="box-content">纵向</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="radio" name="orientation" value="landscape" {% if settings.get('orientation')=='landscape' %}checked{% endif %}>
+                                    <div class="box-content">横向</div>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="form-group options-boxed-grid">
+                            <label class="selectable-box">
+                                <input type="checkbox" name="include_page_numbers" {% if settings.get('include_page_numbers') %}checked{% endif %}>
+                                <div class="box-content">页码</div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. 个性化 -->
+                <div class="accordion-item">
+                    <div class="accordion-header" onclick="toggleAccordion(this)">
+                        <span>个性化</span>
+                        <i class="chevron"></i>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="form-group">
+                            <label class="selectable-box full-width">
+                                <input type="checkbox" name="override_settings" id="override-check"
+                                    onchange="toggleAdvanced()">
+                                <div class="box-content">启用自定义文本</div>
+                            </label>
+                        </div>
+                        <div class="advanced-options-simple" id="advanced-options" style="display: none;">
+                            <div class="form-group">
+                                <input type="text" name="custom_title" class="input-field" placeholder="文集标题">
+                            </div>
+                            <div class="form-group">
+                                <input type="text" name="custom_subtitle" class="input-field" placeholder="副标题">
+                            </div>
+                            <div class="form-group">
+                                <input type="text" name="custom_author" class="input-field" placeholder="作者署名">
+                            </div>
+                            <div class="form-group">
+                                <input type="text" name="export_filename" class="input-field" placeholder="文件名">
+                            </div>
+                            <div class="form-group">
+                                <input type="text" name="watermark_text" class="input-field" placeholder="全书水印文字">
+                            </div>
+                            <div class="form-group options-boxed-grid">
+                                <label class="selectable-box">
+                                    <input type="checkbox" name="include_toc" checked>
+                                    <div class="box-content">包含目录</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="checkbox" name="include_notes">
+                                    <div class="box-content">包含备忘录</div>
+                                </label>
+                                <label class="selectable-box">
+                                    <input type="checkbox" name="filter_favorites">
+                                    <div class="box-content">仅收藏内容</div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="export-summary">
+                    <p>已选 <strong id="selected-count">{{ works|length }}</strong> 篇</p>
+                    <p>约 <strong id="selected-chars">{{ "{:,}".format(works|sum(attribute='char_count')) }}</strong> 字
+                    </p>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-lg btn-full" {{ 'disabled' if not works }}>
+                    生成 PDF
+                </button>
+                <button type="button" class="btn btn-ghost btn-lg btn-full" style="margin-top: 10px;"
+                    onclick="previewPDF()">
+                    预览 (前3篇)
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<style>
+    /* Category Filter Styles */
+    .category-filter {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin: 15px 0 20px 0;
+        padding-bottom: 15px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    }
+
+    body.dark-mode .category-filter {
+        border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .filter-label {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #666;
+    }
+
+    body.dark-mode .filter-label {
+        color: #aaa;
+    }
+
+    .filter-buttons {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .filter-btn {
+        padding: 8px 16px;
+        border: 1.5px solid #ddd;
+        background: white;
+        border-radius: 20px;
+        cursor: pointer;
+        font-size: 0.9rem;
+        transition: all 0.2s ease;
+        color: #666;
+        font-weight: 500;
+    }
+
+    body.dark-mode .filter-btn {
+        background: #2a2a2d;
+        border-color: #444;
+        color: #aaa;
+    }
+
+    .filter-btn:hover {
+        border-color: #8b0000;
+        color: #8b0000;
+        background: rgba(139, 0, 0, 0.05);
+    }
+
+    body.dark-mode .filter-btn:hover {
+        border-color: #ff6b6b;
+        color: #ff6b6b;
+        background: rgba(139, 0, 0, 0.1);
+    }
+
+    .filter-btn.active {
+        background: #8b0000;
+        color: white;
+        border-color: #8b0000;
+    }
+
+    body.dark-mode .filter-btn.active {
+        background: #ff6b6b;
+        color: #1a1a1c;
+    }
+
+    .category-actions {
+        display: flex;
+        gap: 8px;
+        padding-top: 10px;
+    }
+
+    .category-actions .btn {
+        padding: 6px 12px;
+        font-size: 0.85rem;
+    }
+
+    .export-work-item {
+        display: flex;
+    }
+
+    .accordion {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 20px;
+    }
+
+    .accordion-item {
+        background: rgba(0, 0, 0, 0.02);
+        border-radius: 12px;
+        overflow: hidden;
+        transition: all 0.3s;
+        border: 1px solid transparent;
+    }
+
+    body.dark-mode .accordion-item {
+        background: rgba(255, 255, 255, 0.03);
+    }
+
+    .accordion-item.active {
+        background: white;
+        border-color: #eee;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    body.dark-mode .accordion-item.active {
+        background: #252528;
+        border-color: #333;
+    }
+
+    .accordion-header {
+        padding: 15px 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        cursor: pointer;
+        font-weight: 500;
+        user-select: none;
+    }
+
+    .accordion-header:hover {
+        background: rgba(0, 0, 0, 0.03);
+    }
+
+    body.dark-mode .accordion-header:hover {
+        background: rgba(255, 255, 255, 0.05);
+    }
+
+    .chevron {
+        width: 10px;
+        height: 10px;
+        border-right: 2px solid #999;
+        border-bottom: 2px solid #999;
+        transform: rotate(45deg);
+        transition: transform 0.3s;
+        margin-right: 5px;
+    }
+
+    .accordion-item.active .chevron {
+        transform: rotate(-135deg);
+    }
+
+    .accordion-content {
+        max-height: 0;
+        overflow: hidden;
+        transition: max-height 0.3s ease-out;
+        padding: 0 20px;
+    }
+
+    .accordion-item.active .accordion-content {
+        max-height: 800px;
+        padding-bottom: 20px;
+    }
+
+    /* Modern Boxed Selection System */
+    .style-boxes {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-top: 8px;
+    }
+
+    .theme-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .calligraphy-grid {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .options-boxed-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 10px;
+    }
+
+    .selectable-box {
+        position: relative;
+        cursor: pointer;
+        user-select: none;
+        display: block;
+    }
+
+    .selectable-box input {
+        position: absolute;
+        opacity: 0;
+        cursor: pointer;
+        height: 0;
+        width: 0;
+    }
+
+    .box-content {
+        padding: 12px 8px;
+        border: 1.5px solid rgba(0, 0, 0, 0.1);
+        border-radius: 10px;
+        text-align: center;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        background: white;
+        font-size: 0.95rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 54px;
+        color: #666;
+    }
+
+    body.dark-mode .box-content {
+        background: #2a2a2d;
+        border-color: #333;
+        color: #aaa;
+    }
+
+    .selectable-box:hover .box-content {
+        border-color: #8b0000;
+        background: rgba(139, 0, 0, 0.02);
+    }
+
+    body.dark-mode .selectable-box:hover .box-content {
+        background: rgba(255, 255, 255, 0.02);
+    }
+
+    .selectable-box input:checked+.box-content {
+        border-color: #8b0000;
+        background: #fff5f5;
+        color: #8b0000;
+        box-shadow: 0 2px 8px rgba(139, 0, 0, 0.1);
+        font-weight: 500;
+    }
+
+    body.dark-mode .selectable-box input:checked+.box-content {
+        background: rgba(139, 0, 0, 0.15);
+        color: #ff6b6b;
+        border-color: #ff6b6b;
+    }
+
+    .box-content[style*="--theme-bg"] {
+        background-color: var(--theme-bg) !important;
+        color: var(--theme-text) !important;
+        font-weight: 600;
+    }
+
+    .selectable-box input:checked+.box-content[style*="--theme-bg"] {
+        outline: 2px solid #8b0000;
+        outline-offset: 2px;
+    }
+
+    .full-width {
+        width: 100%;
+    }
+
+    .form-group label:first-child:not(.selectable-box) {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: 600;
+        color: #444;
+        font-size: 0.9rem;
+    }
+
+    body.dark-mode .form-group label:first-child:not(.selectable-box) {
+        color: #ccc;
+    }
+
+    .input-field {
+        width: 100%;
+        padding: 12px;
+        border: 1.5px solid #eee;
+        border-radius: 10px;
+        background: #fdfdfd;
+        font-size: 0.95rem;
+    }
+
+    body.dark-mode .input-field {
+        background: #252528;
+        border-color: #333;
+        color: white;
+    }
+
+    .btn-lg {
+        padding: 14px 24px;
+        font-size: 1.05rem;
+        font-weight: 600;
+        border-radius: 12px;
+    }
+
+    .btn-full {
+        width: 100%;
+    }
+
+    .export-summary {
+        background: rgba(0, 0, 0, 0.02);
+        padding: 15px;
+        border-radius: 12px;
+        margin: 20px 0;
+        border: 1px solid rgba(0, 0, 0, 0.05);
+    }
+
+    body.dark-mode .export-summary {
+        background: rgba(255, 255, 255, 0.03);
+        border-color: rgba(255, 255, 255, 0.05);
+    }
+
+    .advanced-options-simple {
+        background: #f9f9f9;
+        padding: 15px;
+        border-radius: 12px;
+        margin-top: 10px;
+        border: 1px solid #eee;
+        display: none;
+    }
+
+    body.dark-mode .advanced-options-simple {
+        background: #252528;
+        border-color: #333;
+    }
+    /* layout improvements */
+    .export-layout {
+        display: flex;
+        gap: 20px;
+        padding: 20px 0;
+    }
+    .export-main {
+        flex: 2;
+    }
+    .export-options {
+        flex: 1;
+        background: var(--cream-light);
+        border-radius: 14px;
+        padding: 20px;
+        box-shadow: 0 4px 16px rgba(0,0,0,0.05);
+    }
+    .export-preview {
+        padding: 20px;
+        background: var(--cream-light);
+        border-radius: 14px;
+        margin-bottom: 20px;
+        text-align: center;
+    }
+    .preview-book {
+        width: 160px;
+        height: 220px;
+        margin: 0 auto;
+        background: var(--cream-dark);
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        position: relative;
+    }
+    .preview-cover {
+        padding: 16px;
+        color: var(--text);
+    }
+    .export-works-select {
+        background: var(--cream-light);
+        padding: 20px;
+        border-radius: 14px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+    }
+    .export-options .options-title {
+        margin-top: 0;
+    }
+    /* ensure any leftover stat box is hidden */
+    #stats-mini { display: none !important; }
+</style>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Track current filter
+    let currentFilter = 'all';
+
+    function selectAll() {
+        document.querySelectorAll('input[name="selected_works"]').forEach(cb => cb.checked = true);
+        updateCount();
+    }
+
+    function selectNone() {
+        document.querySelectorAll('input[name="selected_works"]').forEach(cb => cb.checked = false);
+        updateCount();
+    }
+
+    function selectByProperty(prop, value) {
+        const workItems = document.querySelectorAll('.export-work-item');
+        workItems.forEach(item => {
+            // Only check visible items if using shortcuts from a filtered view
+            if (item.style.display === 'none') return;
+
+            const checkbox = item.querySelector('input[name="selected_works"]');
+            if (!checkbox) return;
+
+            if (prop === 'is_favorite') {
+                if (item.dataset.favorite === 'true') checkbox.checked = true;
+            } else if (prop === 'type') {
+                if (item.dataset.type === value) checkbox.checked = true;
+            } else if (prop === 'categories') {
+                const cats = item.dataset.categories.split(',');
+                if (cats.includes(value)) checkbox.checked = true;
+            }
+        });
+        updateCount();
+    }
+
+    function selectCategory() {
+        // Obsolete, replaced by selectByProperty but kept for safety if called
+        selectByProperty('categories', currentFilter);
+    }
+
+    function deselectCategory() {
+        const workItems = document.querySelectorAll('.export-work-item');
+        workItems.forEach(item => {
+            if (currentFilter === 'all' ||
+                (currentFilter === 'favorites' && item.dataset.favorite === 'true') ||
+                (item.dataset.categories.split(',').includes(currentFilter))) {
+                const checkbox = item.querySelector('input[name="selected_works"]');
+                if (checkbox) checkbox.checked = false;
+            }
+        });
+        updateCount();
+    }
+
+    function updateCount() {
+        const checkedInputs = document.querySelectorAll('input[name="selected_works"]:checked');
+        document.getElementById('selected-count').textContent = checkedInputs.length;
+
+        let totalChars = 0;
+        checkedInputs.forEach(input => {
+            const label = input.closest('.export-work-item');
+            if (label) {
+                const chars = parseInt(label.dataset.chars || 0);
+                totalChars += chars;
+            }
+        });
+
+        const charsEl = document.getElementById('selected-chars');
+        if (charsEl) charsEl.textContent = totalChars.toLocaleString();
+    }
+
+    function toggleAccordion(header) {
+        const item = header.parentElement;
+        const isActive = item.classList.contains('active');
+        if (isActive) {
+            item.classList.remove('active');
+        } else {
+            item.classList.add('active');
+        }
+    }
+
+    function toggleAdvanced() {
+        const adv = document.getElementById('advanced-options');
+        const check = document.getElementById('override-check');
+        adv.style.display = check.checked ? 'block' : 'none';
+
+        if (check.checked) {
+            setTimeout(() => adv.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 100);
+        }
+    }
+
+    function previewPDF() {
+        const form = document.querySelector('.export-form');
+        const originalAction = form.action;
+        const originalTarget = form.target;
+
+        form.action = "{{ url_for('preview_pdf') }}";
+        form.target = "_blank";
+        form.submit();
+
+        // Restore
+        form.action = originalAction;
+        form.target = originalTarget;
+    }
+
+    document.querySelectorAll('input[name="selected_works"]').forEach(cb => {
+        cb.addEventListener('change', updateCount);
+    });
+
+    // Category filter function
+    function filterByCategory(category) {
+        // Update current filter
+        currentFilter = category;
+
+        // Update active button
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.classList.remove('active');
+            if (btn.getAttribute('data-category') === category) {
+                btn.classList.add('active');
+            }
+        });
+
+        // Show/hide works based on category/type
+        const workItems = document.querySelectorAll('.export-work-item');
+        workItems.forEach(item => {
+            const isFav = item.dataset.favorite === 'true';
+            const type = item.dataset.type;
+            const cats = (item.dataset.categories || "").split(',');
+
+            if (category === 'all') {
+                item.style.display = 'flex';
+            } else if (category === 'favorites') {
+                item.style.display = isFav ? 'flex' : 'none';
+            } else {
+                item.style.display = (type === category || cats.includes(category)) ? 'flex' : 'none';
+            }
+        });
+    }
+
+    // Initialize stats on load
+    document.addEventListener('DOMContentLoaded', updateCount);
+</script>
+{% endblock %}

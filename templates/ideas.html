@@ -1,0 +1,484 @@
+{% extends "base.html" %}
+{% block title %}灵感本{% endblock %}
+
+<!-- Macro for idea card - must be defined before use -->
+{% macro idea_card(idea) %}
+<div class="idea-card" data-id="{{ idea.id }}" data-tag="{{ idea.tag }}">
+    <div class="idea-body">
+        <p class="idea-text" id="text-{{ idea.id }}">{{ idea.text }}</p>
+        <textarea class="idea-edit-area" id="edit-{{ idea.id }}" rows="3" style="display:none">{{ idea.text }}</textarea>
+    </div>
+    <div class="idea-footer">
+        <div class="idea-meta">
+            <span class="idea-time">{{ idea.created_at }}</span>
+            {% if idea.tag %}<span class="idea-tag-badge">{{ idea.tag }}</span>{% endif %}
+        </div>
+        <div class="idea-actions">
+            <button class="idea-act" onclick="togglePin('{{ idea.id }}')" title="{{ '取消置顶' if idea.pinned else '置顶' }}">
+                {% if idea.pinned %}◆{% else %}◇{% endif %}
+            </button>
+            <button class="idea-act" onclick="startEdit('{{ idea.id }}')" id="editbtn-{{ idea.id }}">改</button>
+            <button class="idea-act idea-act-del" onclick="deleteIdea('{{ idea.id }}')">×</button>
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">灵感本</h2>
+        <p class="page-desc">随手记下碎片想法，日后化为作品</p>
+    </div>
+    <div class="page-header-right">
+        <span class="idea-count">{{ ideas|length }} 条</span>
+    </div>
+</div>
+
+<!-- Quick add -->
+<div class="idea-compose">
+    <textarea id="idea-input" class="idea-textarea" placeholder="一个念头、一句对话、一个画面……" rows="1" oninput="autoGrow(this)"></textarea>
+    <div class="idea-compose-bar">
+        <input type="text" id="idea-tag" class="idea-tag-input" placeholder="标签" list="tag-suggestions">
+        <datalist id="tag-suggestions">
+            {% set all_tags = [] %}
+            {% for idea in ideas %}{% if idea.tag and idea.tag not in all_tags %}{% if all_tags.append(idea.tag) %}{% endif %}{% endif %}{% endfor %}
+            {% for t in all_tags %}<option value="{{ t }}">{% endfor %}
+        </datalist>
+        <button class="idea-add-btn" onclick="addIdea()" id="add-btn" disabled>记下</button>
+    </div>
+</div>
+
+<!-- Filter tags -->
+<div class="idea-tags-bar" id="tags-bar">
+    <button class="idea-filter-tag active" onclick="filterTag('')">全部</button>
+    {% set tag_counts = {} %}
+    {% for idea in ideas %}{% if idea.tag %}{% if tag_counts.update({idea.tag: tag_counts.get(idea.tag, 0) + 1}) %}{% endif %}{% endif %}{% endfor %}
+    {% for t, c in tag_counts.items() %}
+    <button class="idea-filter-tag" onclick="filterTag('{{ t }}')">{{ t }} <span class="tag-num">{{ c }}</span></button>
+    {% endfor %}
+</div>
+
+<!-- Ideas list -->
+<div class="idea-list" id="idea-list">
+    {% set pinned = ideas | selectattr("pinned") | list %}
+    {% set unpinned = ideas | rejectattr("pinned") | list %}
+
+    {% if pinned %}
+    <div class="idea-section-label">置顶</div>
+    {% for idea in pinned %}
+    {{ idea_card(idea) }}
+    {% endfor %}
+    {% endif %}
+
+    {% if unpinned %}
+    {% if pinned %}<div class="idea-section-label">最近</div>{% endif %}
+    {% for idea in unpinned %}
+    {{ idea_card(idea) }}
+    {% endfor %}
+    {% endif %}
+
+    {% if not ideas %}
+    <div class="idea-empty">
+        <div class="idea-empty-icon">笔</div>
+        <p>还没有灵感</p>
+        <p class="idea-empty-hint">在上面写下第一个念头吧</p>
+    </div>
+    {% endif %}
+</div>
+
+
+
+<style>
+    .page-header-right {
+        display: flex;
+        align-items: center;
+    }
+
+    .idea-count {
+        font-size: 0.75rem;
+        color: var(--ink-faint);
+        font-family: var(--font-sans);
+    }
+
+    /* Compose area */
+    .idea-compose {
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 24px;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .idea-compose:focus-within {
+        border-color: var(--ink-lighter);
+        box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+    }
+
+    .idea-textarea {
+        width: 100%;
+        border: none;
+        background: transparent;
+        color: var(--ink);
+        font-family: var(--font-serif);
+        font-size: 0.95rem;
+        line-height: 1.7;
+        resize: none;
+        outline: none;
+        overflow: hidden;
+    }
+
+    .idea-textarea::placeholder {
+        color: var(--ink-faint);
+    }
+
+    .idea-compose-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--border-light);
+    }
+
+    .idea-tag-input {
+        flex: 1;
+        padding: 6px 10px;
+        border: 1px solid var(--border-light);
+        border-radius: 4px;
+        background: transparent;
+        color: var(--ink-light);
+        font-family: var(--font-sans);
+        font-size: 0.78rem;
+        outline: none;
+        transition: border-color 0.2s;
+    }
+
+    .idea-tag-input:focus {
+        border-color: var(--ink-lighter);
+    }
+
+    .idea-add-btn {
+        padding: 6px 20px;
+        background: var(--ink);
+        color: var(--paper);
+        border: none;
+        border-radius: 4px;
+        font-family: var(--font-sans);
+        font-size: 0.8rem;
+        cursor: pointer;
+        opacity: 0.4;
+        transition: opacity 0.2s;
+    }
+
+    .idea-add-btn:not(:disabled) {
+        opacity: 1;
+    }
+
+    .idea-add-btn:not(:disabled):hover {
+        opacity: 0.8;
+    }
+
+    /* Tags bar */
+    .idea-tags-bar {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 20px;
+    }
+
+    .idea-tags-bar:empty {
+        display: none;
+    }
+
+    .idea-filter-tag {
+        padding: 4px 12px;
+        border: 1px solid var(--border-light);
+        border-radius: 14px;
+        font-size: 0.72rem;
+        color: var(--ink-lighter);
+        font-family: var(--font-sans);
+        cursor: pointer;
+        transition: all 0.15s;
+        background: transparent;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .idea-filter-tag:hover {
+        border-color: var(--ink-lighter);
+    }
+
+    .idea-filter-tag.active {
+        background: var(--ink);
+        color: var(--paper);
+        border-color: var(--ink);
+    }
+
+    .tag-num {
+        font-size: 0.62rem;
+        opacity: 0.6;
+    }
+
+    /* Section label */
+    .idea-section-label {
+        font-size: 0.68rem;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        font-family: var(--font-sans);
+        margin: 16px 0 8px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--border-light);
+    }
+
+    .idea-section-label:first-child {
+        margin-top: 0;
+    }
+
+    /* Cards */
+    .idea-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .idea-card {
+        padding: 14px 16px;
+        border: 1px solid var(--border-light);
+        border-radius: 6px;
+        background: var(--paper);
+        transition: border-color 0.15s;
+    }
+
+    .idea-card:hover {
+        border-color: var(--border);
+    }
+
+    .idea-text {
+        font-family: var(--font-serif);
+        font-size: 0.92rem;
+        line-height: 1.75;
+        color: var(--ink);
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .idea-edit-area {
+        width: 100%;
+        padding: 8px;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        background: var(--cream);
+        color: var(--ink);
+        font-family: var(--font-serif);
+        font-size: 0.92rem;
+        line-height: 1.6;
+        resize: vertical;
+        outline: none;
+    }
+
+    .idea-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 10px;
+    }
+
+    .idea-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .idea-time {
+        font-size: 0.68rem;
+        color: var(--ink-faint);
+        font-family: var(--font-sans);
+    }
+
+    .idea-tag-badge {
+        font-size: 0.65rem;
+        color: var(--ink-lighter);
+        font-family: var(--font-sans);
+        padding: 1px 8px;
+        border: 1px solid var(--border-light);
+        border-radius: 10px;
+        background: var(--cream);
+    }
+
+    .idea-actions {
+        display: flex;
+        gap: 2px;
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+
+    .idea-card:hover .idea-actions {
+        opacity: 1;
+    }
+
+    .idea-act {
+        background: none;
+        border: none;
+        padding: 4px 7px;
+        cursor: pointer;
+        color: var(--ink-faint);
+        font-size: 0.75rem;
+        font-family: var(--font-sans);
+        border-radius: 3px;
+        transition: color 0.15s, background 0.15s;
+    }
+
+    .idea-act:hover {
+        color: var(--ink);
+        background: var(--cream-dark);
+    }
+
+    .idea-act-del:hover {
+        color: var(--vermillion, #8b2500);
+    }
+
+    /* Empty state */
+    .idea-empty {
+        text-align: center;
+        padding: 60px 0;
+    }
+
+    .idea-empty-icon {
+        font-size: 1.8rem;
+        color: var(--ink-faint);
+        margin-bottom: 12px;
+        font-family: var(--font-serif);
+    }
+
+    .idea-empty p {
+        color: var(--ink-lighter);
+        font-family: var(--font-serif);
+        font-size: 0.92rem;
+        margin: 0;
+    }
+
+    .idea-empty-hint {
+        color: var(--ink-faint) !important;
+        font-size: 0.8rem !important;
+        margin-top: 6px !important;
+    }
+</style>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const input = document.getElementById('idea-input');
+    const tagInput = document.getElementById('idea-tag');
+    const addBtn = document.getElementById('add-btn');
+
+    // Auto-grow textarea
+    function autoGrow(el) {
+        el.style.height = 'auto';
+        el.style.height = el.scrollHeight + 'px';
+        addBtn.disabled = !el.value.trim();
+    }
+
+    // Ctrl+Enter to submit
+    input.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') addIdea();
+    });
+
+    // Also submit on regular Enter if single line
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.shiftKey && input.scrollHeight <= 40) {
+            e.preventDefault();
+            addIdea();
+        }
+    });
+
+    function filterTag(tag) {
+        document.querySelectorAll('.idea-card').forEach(c => {
+            c.style.display = (!tag || c.dataset.tag === tag) ? '' : 'none';
+        });
+        // Show/hide section labels
+        document.querySelectorAll('.idea-section-label').forEach(l => {
+            l.style.display = tag ? 'none' : '';
+        });
+        document.querySelectorAll('.idea-filter-tag').forEach(b => {
+            const isAll = b.textContent.trim().startsWith('全部');
+            const isActive = (!tag && isAll) || b.textContent.trim().startsWith(tag);
+            b.classList.toggle('active', isActive);
+        });
+    }
+
+    async function addIdea() {
+        const text = input.value.trim();
+        if (!text) return;
+        const tag = tagInput.value.trim();
+        addBtn.disabled = true;
+        const resp = await fetch('/api/ideas/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text, tag })
+        });
+        if (resp.ok) {
+            window.location.reload();
+        }
+    }
+
+    function startEdit(id) {
+        const textEl = document.getElementById('text-' + id);
+        const editEl = document.getElementById('edit-' + id);
+        const btn = document.getElementById('editbtn-' + id);
+        if (editEl.style.display === 'none') {
+            editEl.style.display = 'block';
+            textEl.style.display = 'none';
+            btn.textContent = '存';
+            editEl.focus();
+        } else {
+            saveEdit(id);
+        }
+    }
+
+    async function saveEdit(id) {
+        const editEl = document.getElementById('edit-' + id);
+        const text = editEl.value.trim();
+        if (!text) return;
+        await fetch('/api/ideas/' + id + '/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text })
+        });
+        window.location.reload();
+    }
+
+    async function togglePin(id) {
+        const card = document.querySelector('[data-id="' + id + '"]');
+        const isPinned = card.querySelector('.idea-act').textContent.trim() === '◆';
+        await fetch('/api/ideas/' + id + '/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pinned: !isPinned })
+        });
+        window.location.reload();
+    }
+
+    async function deleteIdea(id) {
+        const card = document.querySelector('[data-id="' + id + '"]');
+        if (card) {
+            card.style.opacity = '0';
+            card.style.transform = 'translateX(-10px)';
+            card.style.transition = 'opacity 0.2s, transform 0.2s';
+        }
+        setTimeout(async () => {
+            await fetch('/api/ideas/' + id + '/delete', { method: 'POST' });
+            if (card) card.remove();
+            if (document.querySelectorAll('.idea-card').length === 0) {
+                window.location.reload();
+            }
+        }, 200);
+    }
+</script>
+{% endblock %}

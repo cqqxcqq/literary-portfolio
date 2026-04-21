@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block title %}文集整理 — 总览{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-header-left">
+        <h2 class="page-title">总览</h2>
+        <p class="page-desc">{{ settings.get('author_name', '') }} · {{ settings.get('collection_title', '文集') }}</p>
+    </div>
+    <div class="page-header-right">
+        <span class="header-date">{{ now().strftime('%Y年%m月%d日') if now is defined else '' }}</span>
+    </div>
+</div>
+
+<div class="dashboard">
+    <!-- Daily Motto Section -->
+    <div class="motto-section fade-in-down" id="motto-box">
+        <div class="motto-card">
+            <div class="motto-header">
+                <span class="motto-label">每日一签</span>
+                <button class="btn-refresh" onclick="drawMotto()" title="重新抽签">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                </button>
+            </div>
+            <div class="motto-content" id="motto-text">
+                <span class="loading-dots">正在抽取...</span>
+            </div>
+            <div class="motto-source" id="motto-source"></div>
+        </div>
+    </div>
+
+    <!-- Stats Row -->
+    <div class="stats-row">
+        <div class="stat-card">
+            <div class="stat-number">{{ total_works }}</div>
+            <div class="stat-label">篇作品</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ "{:,}".format(total_chars) }}</div>
+            <div class="stat-label">字</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-number">{{ categories|length }}</div>
+            <div class="stat-label">个分类</div>
+        </div>
+    </div>
+
+    <!-- Quick Paste (Dominant) -->
+    <div class="paste-section dominant">
+        <div class="section-header">
+            <h3>快速写作 / 粘贴</h3>
+        </div>
+        <form action="{{ url_for('batch_upload_text') }}" method="post" class="paste-form-expanded">
+            <div class="form-row">
+                <input type="text" name="title" placeholder="标题（可留空，自动取首行）" class="input-field">
+                <input type="text" name="writing_date" placeholder="写作日期（如：2024年春）" class="input-field">
+            </div>
+
+            <div class="classification-container">
+                <div class="classification-group">
+                    <span class="class-label">作品类型:</span>
+                    <div class="pills-container">
+                        {% for t in standard_types %}
+                        <label class="pill-item">
+                            <input type="radio" name="type" value="{{ t }}" {{ 'checked' if t=='散文' }}>
+                            <span>{{ t }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="classification-group">
+                    <span class="class-label">辅助分类:</span>
+                    <div class="pills-container">
+                        {% for tag in all_tags %}
+                        <label class="pill-item">
+                            <input type="checkbox" name="categories" value="{{ tag }}">
+                            <span>{{ tag }}</span>
+                        </label>
+                        {% endfor %}
+                        <input type="text" id="new-tag-input" placeholder="+ 自定义标签"
+                            style="border: none; background: transparent; font-size: 0.8rem; outline: none; width: 100px; color: var(--ink-lighter);">
+                    </div>
+                </div>
+            </div>
+            <textarea name="content" placeholder="在此写作或粘贴作品正文……" class="paste-textarea" rows="12"></textarea>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">收录此篇</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Upload Area (Secondary) -->
+    <div class="upload-section secondary">
+        <details class="upload-toggle">
+            <summary>或者，导入文件 (txt/docx/md) ↓</summary>
+            <div class="upload-area-collapsed">
+                <form action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data" id="upload-form">
+                    <div class="upload-zone sm" id="drop-zone">
+                        <p class="upload-text">拖拽文件至此 或 <label for="file-input" class="upload-link">点击上传</label></p>
+                        <input type="file" id="file-input" name="files" multiple accept=".txt,.docx,.md" hidden>
+                    </div>
+                </form>
+            </div>
+        </details>
+    </div>
+
+    <!-- Recent Works -->
+    {% if recent %}
+    <div class="recent-section">
+        <div class="section-header">
+            <h3>最近收录</h3>
+            <a href="{{ url_for('library') }}" class="section-link">查看全部 →</a>
+        </div>
+        <div class="works-list">
+            {% for work in recent %}
+            <div class="work-card"
+                onclick="if(!event.target.closest('a') && !event.target.closest('button')) { location.href='{{ url_for('work_detail', work_id=work.id) }}'; }"
+                style="cursor: pointer;">
+                <div class="work-card-left">
+                    <span class="work-type-badge">{{ work.type or '其他' }}</span>
+                </div>
+                <div class="work-card-body">
+                    <h4 class="work-card-title">{{ work.title }}</h4>
+                    <p class="work-card-excerpt">{{ work.excerpt }}</p>
+                    {% if work.categories %}
+                    <div class="work-card-tags">
+                        {% for cat in work.categories %}
+                        <span class="tag-badge">#{{ cat }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="work-card-meta">
+                    <span class="work-chars">{{ work.char_count }} 字</span>
+                    <span class="work-date">{{ work.added_date | format_date_cn }}</span>
+                    <a href="{{ url_for('review_room', work_id=work.id) }}" class="review-mini-link"
+                        onclick="event.stopPropagation()">批注 →</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Categories Overview -->
+    {% if categories %}
+    <div class="categories-section">
+        <div class="section-header">
+            <h3>分类一览</h3>
+        </div>
+        <div class="category-grid">
+            {% for cat, works_list in categories.items() %}
+            <a href="{{ url_for('library', category=cat) }}" class="category-card">
+                <div class="category-count">{{ works_list|length }}</div>
+                <div class="category-name">{{ cat }}</div>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', drawMotto);
+
+    async function drawMotto() {
+        const textEl = document.getElementById('motto-text');
+        const sourceEl = document.getElementById('motto-source');
+
+        // Add animation class
+        textEl.classList.add('fade-out');
+
+        try {
+            const res = await fetch('/api/random_motto');
+            const data = await res.json();
+
+            setTimeout(() => {
+                textEl.innerHTML = `"${data.motto}"`;
+                sourceEl.innerHTML = `—— ${data.title} · ${data.source}`;
+                textEl.classList.remove('fade-out');
+                textEl.classList.add('fade-in');
+            }, 300);
+
+        } catch (e) {
+            textEl.innerText = "灵感枯竭时，休息一下也好。";
+        }
+    }
+</script>
+
+<style>
+    .motto-section {
+        margin-bottom: 30px;
+    }
+
+    .motto-card {
+        background: linear-gradient(135deg, #fffbf0 0%, #fff 100%);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 25px;
+        text-align: center;
+        position: relative;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+        overflow: hidden;
+    }
+
+    .motto-card::before {
+        content: '"';
+        position: absolute;
+        top: 10px;
+        left: 20px;
+        font-size: 6rem;
+        color: rgba(0, 0, 0, 0.03);
+        font-family: serif;
+    }
+
+    .motto-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 15px;
+        opacity: 0.6;
+        font-size: 0.8rem;
+    }
+
+    .motto-label {
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        border-bottom: 1px solid var(--vermillion);
+        color: var(--vermillion);
+    }
+
+    .btn-refresh {
+        background: none;
+        border: none;
+        cursor: pointer;
+        color: var(--icon-color);
+        transition: transform 0.5s;
+    }
+
+    .btn-refresh:hover {
+        transform: rotate(180deg);
+        color: var(--text-color);
+    }
+
+    .motto-content {
+        font-family: 'Noto Serif SC', serif;
+        font-size: 1.4rem;
+        color: #2c2c2c;
+        margin-bottom: 15px;
+        min-height: 3rem;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        transition: opacity 0.3s;
+    }
+
+    .motto-source {
+        font-size: 0.9rem;
+        color: #888;
+        font-style: italic;
+    }
+
+    .fade-out {
+        opacity: 0;
+    }
+
+    .fade-in {
+        opacity: 1;
+        animation: fadeIn 0.5s;
+    }
+
+    @keyframes fadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(5px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .review-mini-link {
+        margin-top: 5px;
+        color: var(--pen-blue, #3a8fb7);
+        font-size: 0.75rem;
+        text-decoration: none;
+        font-weight: 500;
+        display: block;
+    }
+
+    .review-mini-link:hover {
+        text-decoration: underline;
+    }
+</style>
+{% endblock %}

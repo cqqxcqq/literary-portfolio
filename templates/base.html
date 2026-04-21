@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}文集整理{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@300;400;500&display=swap"
+        rel="stylesheet">
+</head>
+
+<body>
+    <script>
+        // Define global functions early to avoid ReferenceError in onclick handlers
+        window.runAI = async function(type, persona) {
+            persona = persona || 'general';
+            const workId = document.querySelector('[data-work-id]')?.getAttribute('data-work-id') || 
+                           (typeof localStorage !== 'undefined' ? localStorage.getItem('current_work_id') : null);
+            
+            if (!workId) {
+                alert('错误：无法获取作品ID，请刷新页面');
+                console.error('workId not found in window.runAI');
+                return;
+            }
+            
+            const loading = document.getElementById('ai-loading');
+            const container = document.getElementById('ai-result-container');
+            const content = document.getElementById('ai-result-content');
+            
+            if (!loading || !container || !content) {
+                alert('错误：页面加载不完整，请刷新重试');
+                console.error('Required DOM elements not found in window.runAI');
+                return;
+            }
+            
+            loading.style.display = 'block';
+            container.style.display = 'none';
+            content.innerHTML = '';
+            
+            try {
+                const response = await fetch(`/api/ai/analyze_work/${workId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type: type, persona: persona })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    let html = '';
+                    if (type === 'tags') {
+                        let tags = Array.isArray(data.result) ? data.result : [data.result];
+                        html = '<strong>建议标签：</strong><br>';
+                        tags.forEach(tag => {
+                            html += `<span class="ai-tag">${tag}</span>`;
+                        });
+                    } else if (typeof data.result === 'string') {
+                        try {
+                            const parsed = JSON.parse(data.result);
+                            html = `<pre>${JSON.stringify(parsed, null, 2)}</pre>`;
+                        } catch (e) {
+                            html = data.result.replace(/\n/g, '<br>');
+                        }
+                    } else {
+                        html = `<pre>${JSON.stringify(data.result, null, 2)}</pre>`;
+                    }
+                    
+                    content.innerHTML = html;
+                    container.style.display = 'block';
+                } else {
+                    alert('AI 分析失败: ' + (data.error || '未知错误'));
+                }
+            } catch (e) {
+                console.error('runAI error:', e);
+                alert('请求失败，请检查网络连接');
+            } finally {
+                if (loading) loading.style.display = 'none';
+            }
+        };
+
+        // Define global toggleSimDropdown function
+        window.toggleSimDropdown = function(event) {
+            if (event) {
+                event.stopPropagation();
+            }
+            const dropdown = document.getElementById('sim-dropdown');
+            if (dropdown) {
+                dropdown.classList.toggle('show');
+            }
+        };
+
+        // Close dropdown if clicked outside
+        document.addEventListener('click', function(event) {
+            const dropdown = document.getElementById('sim-dropdown');
+            const button = event.target.closest('.dropdown button');
+            
+            if (dropdown && !dropdown.contains(event.target) && !button) {
+                dropdown.classList.remove('show');
+            }
+        }, true);
+    </script>
+    
+    <nav class="sidebar">
+        <div class="sidebar-header">
+            <h1 class="logo">文<span class="logo-dot">。</span>集</h1>
+            <p class="logo-sub">Literary Portfolio</p>
+        </div>
+
+        <ul class="nav-links">
+            <li class="{{ 'active' if request.endpoint == 'index' }}">
+                <a href="{{ url_for('index') }}">
+                    <span class="nav-icon">◈</span>
+                    <span>总览</span>
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint in ('library', 'work_detail') }}">
+                <a href="{{ url_for('library') }}">
+                    <span class="nav-icon">册</span>
+                    <span>作品库</span>
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint == 'timeline' }}">
+                <a href="{{ url_for('timeline') }}">
+                    <span class="nav-icon">年</span>
+                    <span>年表</span>
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint == 'search' }}">
+                <a href="{{ url_for('search') }}">
+                    <span class="nav-icon">寻</span>
+                    <span>搜索</span>
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint == 'ideas_page' }}">
+                <a href="{{ url_for('ideas_page') }}">
+                    <span class="nav-icon">灵</span>
+                    <span>灵感本</span>
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint == 'stats_page' }}">
+                <a href="{{ url_for('stats_page') }}">
+                    <span class="nav-icon">数</span>
+                    <span>统计</span>
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint == 'ai_lab' }}">
+                <a href="{{ url_for('ai_lab') }}">
+                    <span class="nav-icon">智</span>
+                    <span>AI 研习</span>
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint == 'phrases_page' }}">
+                <a href="{{ url_for('phrases_page') }}">
+                    <span class="nav-icon">句</span>
+                    <span>佳句墙</span>
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint == 'export_page' }}">
+                <a href="{{ url_for('export_page') }}">
+                    <span class="nav-icon">印</span>
+                    <span>导出</span>
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint == 'archive_page' }}">
+                <a href="{{ url_for('archive_page') }}">
+                    <span class="nav-icon">封</span>
+                    <span>封存箱</span>
+                    {% if archived_count_nav > 0 %}
+                    <span class="nav-badge">{{ archived_count_nav }}</span>
+                    {% endif %}
+                </a>
+            </li>
+            <li class="{{ 'active' if request.endpoint == 'settings' }}">
+                <a href="{{ url_for('settings') }}">
+                    <span class="nav-icon">设</span>
+                    <span>设置</span>
+                </a>
+            </li>
+        </ul>
+
+        <div class="sidebar-actions">
+            <a href="{{ url_for('zen_mode') }}" class="nav-btn zen-btn" title="写作模式">
+                <span>写作</span>
+            </a>
+            <a href="/api/backup" class="nav-btn" title="备份数据" download>
+                <span>备份</span>
+            </a>
+        </div>
+
+        <div class="sidebar-footer">
+            <div class="stats-mini" id="stats-mini">
+                <span class="stat-item">—</span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flash-messages">
+            {% for category, message in messages %}
+            <div class="flash flash-{{ category }}">
+                {{ message }}
+                <button class="flash-close" onclick="this.parentElement.remove()">×</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+
+</html>
