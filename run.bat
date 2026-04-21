@@ -6,7 +6,7 @@ cd /d "%~dp0"
 start http://127.0.0.1:5000
 
 :: Run the Flask app using the virtual environment's Python
-"literary\Scripts\python.exe" "literary-portfolio\app.py"
+"app.py"
 
 :: Keep window open if it crashes
 pause
